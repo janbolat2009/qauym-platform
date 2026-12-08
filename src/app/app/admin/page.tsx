@@ -1,0 +1,100 @@
+import type { Metadata } from 'next';
+import { CheckCircle2, CircleSlash } from 'lucide-react';
+import { staffCtx } from '@/server/page';
+import { can } from '@/server/authz';
+import { discordConfigured, env } from '@/server/env';
+import { LinkTabs } from '@/components/client';
+import { Badge, Card, PageHeader } from '@/components/ui';
+import { Notice } from '@/components/staff-ui';
+import { formatDateTime } from '@/lib/time';
+
+export const metadata: Metadata = { title: 'Администрирование' };
+export const dynamic = 'force-dynamic';
+
+function Row({ ok, label, detail }: { ok: boolean; label: string; detail: string }) {
+  return (
+    <li className="flex items-start gap-3 py-2.5">
+      {ok ? <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" aria-hidden /> : <CircleSlash className="mt-0.5 size-5 shrink-0 text-subtle" aria-hidden />}
+      <span><span className="font-medium">{label}</span> <span className="sr-only">{ok ? 'настроено' : 'не настроено'}</span><span className="block text-sm text-muted">{detail}</span></span>
+    </li>
+  );
+}
+
+export default async function AdminPage({ searchParams }: PageProps<'/app/admin'>) {
+  const sp = await searchParams;
+  const { actor, db } = await staffCtx((a) => can(a, 'admin.audit.read') || can(a, 'admin.integrations'));
+  const tabs = [
+    ...(can(actor, 'admin.audit.read') ? [{ value: 'audit', label: 'Журнал аудита', href: '/app/admin?tab=audit' }] : []),
+    ...(can(actor, 'admin.integrations') ? [{ value: 'system', label: 'Система', href: '/app/admin?tab=system' }] : []),
+  ];
+  const tab = tabs.some((t) => t.value === sp.tab) ? (sp.tab as string) : tabs[0].value;
+  const action = typeof sp.action === 'string' ? sp.action.slice(0, 60) : '';
+
+  return (
+    <>
+      <PageHeader title="Администрирование" />
+      <LinkTabs param="tab" layoutId="admin-tab" tabs={tabs} />
+      {tab === 'audit' ? await (async () => {
+        const rows = await db.query(
+          `select l.*, p.display_name from audit_logs l left join profiles p on p.id=l.actor_id
+            where ($1 = '' or l.action like $1 || '%') order by l.created_at desc limit 200`, [action.replace(/[%_\\]/g, '')]);
+        const actions = await db.query<{ prefix: string }>(`select distinct split_part(action, '.', 1) as prefix from audit_logs order by 1`);
+        return (
+          <section aria-labelledby="audit">
+            <h2 id="audit" className="sr-only">Журнал аудита</h2>
+            <nav className="mb-4 flex flex-wrap gap-2" aria-label="Фильтр действий">
+              <a href="/app/admin?tab=audit" className="chip" aria-current={!action ? 'true' : undefined}>Все</a>
+              {actions.map((a) => <a key={a.prefix} href={`/app/admin?tab=audit&action=${a.prefix}`} className="chip" aria-current={action === a.prefix ? 'true' : undefined}>{a.prefix}</a>)}
+            </nav>
+            <div className="card overflow-x-auto !p-0">
+              <table className="table">
+                <thead><tr><th scope="col">Когда</th><th scope="col">Кто</th><th scope="col">Действие</th><th scope="col">Объект</th><th scope="col">Детали</th></tr></thead>
+                <tbody>{rows.map((r) => (
+                  <tr key={r.id}>
+                    <td className="tabular whitespace-nowrap text-sm">{formatDateTime(r.created_at)}</td>
+                    <td className="text-sm">{r.display_name ?? 'система'}</td>
+                    <td><code className="text-xs">{r.action}</code></td>
+                    <td className="text-xs text-subtle">{r.target_type}{r.target_id ? ` · ${String(r.target_id).slice(0, 13)}` : ''}</td>
+                    <td className="max-w-xs break-words text-xs text-subtle">{Object.keys(r.metadata ?? {}).length ? JSON.stringify(r.metadata).slice(0, 160) : ''}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+            <p className="mt-2 text-xs text-subtle">Показаны последние 200 записей. Журнал хранит действия, не содержимое сообщений и не токены.</p>
+          </section>
+        );
+      })() : null}
+
+      {tab === 'system' ? await (async () => {
+        const jobs = await db.query(`select status, count(*)::int as n from scheduled_jobs group by status order by status`);
+        const failed = await db.query(`select kind, last_error, attempts, run_at from scheduled_jobs where status='failed' order by run_at desc limit 10`);
+        const [{ last }] = await db.query(`select max(completed_at) as last from scheduled_jobs where status='done'`);
+        return (
+          <div className="grid gap-5 lg:grid-cols-2">
+            <Card as="section" aria-labelledby="integr">
+              <h2 id="integr" className="text-lg">Интеграции</h2>
+              <p className="mt-1 text-sm text-muted">Показано только, задана ли настройка. Значения секретов никогда не выводятся.</p>
+              <ul className="mt-2 divide-y divide-line">
+                <Row ok={env.demoMode} label="Демонстрационный режим" detail={env.demoMode ? 'Включён: синтетические данные, вход без Discord, роли демо.' : 'Выключен.'} />
+                <Row ok={discordConfigured()} label="Discord OAuth" detail={discordConfigured() ? 'Client ID, secret, сервер и SESSION_SECRET заданы. Проверка участия на сервере выполняется при входе.' : 'Не настроен — вход через Discord недоступен.'} />
+                <Row ok={Boolean(env.discord.botToken)} label="Discord-бот (проверка участия)" detail={env.discord.botToken ? 'Токен бота задан.' : 'Не задан — участие проверяется токеном пользователя (скоуп guilds.members.read).'} />
+                <Row ok={Boolean(env.databaseUrl)} label="База данных Postgres" detail={env.databaseUrl ? 'Подключена внешняя Postgres (DATABASE_URL).' : 'Встроенная PGlite — подходит для демо, данные не сохраняются между перезапусками.'} />
+                <Row ok={env.cronSecret.length >= 16} label="Cron" detail={env.cronSecret.length >= 16 ? 'CRON_SECRET задан, /api/cron/jobs защищён.' : 'CRON_SECRET не задан — плановый запуск отключён, работают только запуски после запросов.'} />
+                <Row ok={Boolean(env.inviteUrl)} label="Приглашение в Discord" detail={env.inviteUrl ? 'Ссылка задана.' : 'Ссылка не задана — на странице «Вступить» будет подсказка обратиться к организаторам.'} />
+              </ul>
+            </Card>
+            <Card as="section" aria-labelledby="jobs">
+              <h2 id="jobs" className="text-lg">Фоновые задачи</h2>
+              <p className="mt-1 text-sm text-muted">Напоминания о встречах и сроках. Последнее выполнение: {last ? formatDateTime(last) : 'ещё не было'}.</p>
+              <div className="mt-3 flex flex-wrap gap-2">{jobs.map((j) => <Badge key={j.status} tone={j.status === 'failed' ? 'danger' : 'neutral'}>{j.status}: {j.n}</Badge>)}</div>
+              {failed.length ? (
+                <ul className="mt-4 grid gap-2 text-sm">{failed.map((f, i) => <li key={i} className="rounded-xl bg-danger-soft/50 px-3 py-2"><span className="font-medium">{f.kind}</span> · попыток {f.attempts}<span className="block text-xs text-subtle">{String(f.last_error ?? '').slice(0, 200)}</span></li>)}</ul>
+              ) : null}
+              <div className="mt-4"><Notice>На бесплатном плане Vercel cron запускается раз в сутки. Основная обработка идёт сразу после запросов пользователей; при отсутствии трафика напоминание может прийти с задержкой.</Notice></div>
+            </Card>
+          </div>
+        );
+      })() : null}
+    </>
+  );
+}

@@ -1,36 +1,61 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# QAUYM — платформа учебного сообщества
 
-## Getting Started
+Study Pods для подготовки к SAT, IELTS, AP и NUET: поды с менторами, недельные планы и задания, уроки, вопрос дня, практика, дуэли и рейтинги, сообщество, поддержка и рабочие места команды (менторы, Operations, отделы, CEO / Chief of Staff, поддержка, тех. админ).
 
-First, run the development server:
+Стек: Next.js 16 (App Router) · React 19 · Tailwind 4 · Postgres (postgres.js) / PGlite для разработки · zod · exceljs · Vitest.
+
+## Быстрый старт (демо, без внешних сервисов)
 
 ```bash
+npm install
+cp .env.example .env.local     # оставьте DATABASE_URL пустым
+# в .env.local: DEMO_MODE=true, SESSION_SECRET=<32+ случайных символа>
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Откройте http://localhost:3000/login и выберите демо-персону (ученик, ментор, Operations, CEO и т. д.). Без `DATABASE_URL` используется PGlite в памяти: миграции и демо-данные применяются автоматически, после перезапуска данные сбрасываются.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Демо-режим включается **только** серверной переменной `DEMO_MODE=true`, всегда подписан «Демонстрация», использует вымышленных людей (`is_demo`) и не даёт реальных ролей.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Команды
 
-## Learn More
+| Команда | Что делает |
+|---|---|
+| `npm run dev` | dev-сервер |
+| `npm run build` / `npm start` | production-сборка и запуск |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | `next typegen` + `tsc --noEmit` |
+| `npm test` | Vitest: правила игры, время Казахстана, авторизация и RLS, импорт Excel, отчёты |
+| `npm run db:migrate -- --yes` | применить `db/migrations/*.sql` к `DATABASE_URL` (печатает хост; без `--yes` ничего не делает) |
+| `npm run db:seed` | загрузить демо-данные; отказывается работать без `DEMO_MODE=true` |
 
-To learn more about Next.js, take a look at the following resources:
+Скрипты БД читают переменные из окружения процесса (экспортируйте их в shell перед запуском).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Production
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. Создайте **новую отдельную** базу Postgres для QAUYM (не переиспользуйте существующую). Миграции только создают объекты, ничего не удаляют.
+2. `npm run db:migrate -- --yes` с заданным `DATABASE_URL`. С `DATABASE_URL` приложение само миграции **не** применяет.
+3. Discord: создайте приложение, redirect URI `https://<домен>/api/auth/discord/callback`. Scopes: `identify guilds.members.read` (или только `identify`, если задан `DISCORD_BOT_TOKEN`). Заполните `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID`. Вход разрешается только участникам сервера; при ошибке Discord доступ **не** выдаётся.
+4. Первых руководителей задайте явно: `BOOTSTRAP_CEO_DISCORD_IDS`, `BOOTSTRAP_TECH_ADMIN_DISCORD_IDS`. Правила «первый пользователь — CEO» нет.
+5. `SESSION_SECRET` (32+ символов), `CRON_SECRET` (16+), `APP_URL`, `DEMO_MODE=false`.
+6. Деплой на Vercel. `vercel.json` запускает `/api/cron/jobs` раз в сутки (лимит тарифа Hobby); кроме того, фоновые задачи выполняются после ответов страниц (не чаще раза в минуту на инстанс).
 
-## Deploy on Vercel
+Все секреты — только на сервере, ни один не имеет префикса `NEXT_PUBLIC_`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Документы
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- [PERMISSIONS.md](PERMISSIONS.md) — роли, возможности, RLS
+- [GAME_RULES.md](GAME_RULES.md) — дуэли, практика, вопрос дня, рейтинги
+- [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) — что сделано, что нет, ограничения
+
+## Структура
+
+```
+db/migrations/        SQL-схема (qauym) и политики RLS
+scripts/              db-migrate, db-seed
+src/app/              страницы (App Router), server actions, API-маршруты
+src/server/           авторизация, доменная логика, доступ к БД, Discord, сессии
+src/components/       UI-компоненты
+src/lib/              время (Asia/Almaty, UTC+5), утилиты
+tests/                Vitest
+```
