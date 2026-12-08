@@ -70,6 +70,13 @@ function createPostgres(url: string): Database {
       date: { to: 1082, from: [1082], serialize: (x: string) => x, parse: (x: string) => x },
       bigint: { to: 20, from: [20], serialize: (x: number) => String(x), parse: (x: string) => Number(x) },
       numeric: { to: 1700, from: [1700], serialize: (x: number) => String(x), parse: (x: string) => Number(x) },
+      // Callers pass JSON already serialized (JSON.stringify) for `$n::jsonb`, as PGlite expects.
+      // The default serializer would encode it again into a JSON string scalar.
+      json: {
+        to: 114, from: [114, 3802],
+        serialize: (x: unknown) => (typeof x === 'string' ? x : JSON.stringify(x)),
+        parse: (x: string) => JSON.parse(x),
+      },
     },
     onnotice: () => {},
   });
