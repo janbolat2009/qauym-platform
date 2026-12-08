@@ -34,7 +34,7 @@ npm run dev
 ## Production
 
 1. Создайте **новую отдельную** базу Postgres для QAUYM (не переиспользуйте существующую). Миграции только создают объекты, ничего не удаляют.
-2. `npm run db:migrate -- --yes` с заданным `DATABASE_URL`. С `DATABASE_URL` приложение само миграции **не** применяет.
+2. `npm run db:migrate -- --yes` с заданным `DATABASE_URL`. С `DATABASE_URL` приложение само миграции **не** применяет. Миграции запускайте той же ролью, под которой будет работать приложение (она станет владельцем схемы `qauym`). Для Supabase: отдельная роль с `LOGIN CREATEROLE` и `CREATE` на базу, подключение через пулер сессий `…pooler.supabase.com:5432` с `?sslmode=require`.
 3. Discord: создайте приложение, redirect URI `https://<домен>/api/auth/discord/callback`. Scopes: `identify guilds.members.read` (или только `identify`, если задан `DISCORD_BOT_TOKEN`). Заполните `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID`. Вход разрешается только участникам сервера; при ошибке Discord доступ **не** выдаётся.
 4. Первых руководителей задайте явно: `BOOTSTRAP_CEO_DISCORD_IDS`, `BOOTSTRAP_TECH_ADMIN_DISCORD_IDS`. Правила «первый пользователь — CEO» нет.
 5. `SESSION_SECRET` (32+ символов), `CRON_SECRET` (16+), `APP_URL`, `DEMO_MODE=false`.
