@@ -8,7 +8,7 @@ const ui:Record<string,[string,string]> = {
   'Кабинет ментора':['Mentor dashboard','Ментор кабинеті'],'Организация':['Organisation','Ұйым'],'Очередь поддержки':['Support queue','Қолдау кезегі'],
   'Администрирование':['Administration','Әкімшілік'],'Рабочее пространство':['Workspace','Жұмыс кеңістігі'],'Помощь и поддержка':['Help and support','Көмек және қолдау'],
   'Настройки':['Settings','Баптаулар'],'Главная':['Home','Басты бет'],'Подготовка':['Preparation','Дайындық'],
-  'Вход в Kaum':['Sign in to Kaum','Kaum жүйесіне кіру'],'Войти через Google':['Continue with Google','Google арқылы кіру'],
+  'Вход в QAUYM':['Sign in to QAUYM','QAUYM жүйесіне кіру'],'Войти через Google':['Continue with Google','Google арқылы кіру'],
   'Войти через Discord':['Continue with Discord','Discord арқылы кіру'],'Выйти':['Sign out','Шығу'],
   'Поиск по урокам и вопросам':['Search lessons and questions','Сабақтар мен сұрақтарды іздеу'],'Поиск':['Search','Іздеу'],
   'Уведомления':['Notifications','Хабарландырулар'],'К содержанию':['Skip to content','Мазмұнға өту'],

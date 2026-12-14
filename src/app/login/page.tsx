@@ -36,7 +36,7 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
   const t=(value:string)=>translate(lang,value);
   const lead=lang==='en'?'Sign in with Google or Discord. If you already have a profile, connect the second account in settings.':lang==='kz'?'Google немесе Discord арқылы кір. Профилің бар болса, екінші аккаунтты баптауларда байланыстыр.':'Войдите через Google или Discord. Если у вас уже есть профиль, привяжите второй аккаунт в настройках.';
   return (
-    <AuthFrame title={t('Вход в Kaum')} lead={lead}>
+    <AuthFrame title={t('Вход в QAUYM')} lead={lead}>
       {error ? (
         <p role="alert" className="mb-5 flex items-start gap-2 rounded-2xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
           <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> {error}
