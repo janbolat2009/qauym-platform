@@ -2,18 +2,20 @@
 
 import { ActionForm, SubmitButton } from '@/components/forms';
 import { onboardingAction } from '@/app/actions/auth';
+import { translate,type Language } from '@/lib/interface-language';
 
 const EXAMS = ['SAT', 'IELTS', 'AP', 'NUET'];
 
-export function OnboardingForm({ name, tracks, goal }: { name: string; tracks: string[]; goal: string }) {
+export function OnboardingForm({ name, tracks, goal,language }: { name: string; tracks: string[]; goal: string;language:Language }) {
+  const t=(value:string)=>translate(language,value);
   return (
     <ActionForm action={onboardingAction} className="grid gap-6">
       <div className="field">
-        <label className="label" htmlFor="ob-name">Как вас называть</label>
+        <label className="label" htmlFor="ob-name">{t('Как вас называть')}</label>
         <input id="ob-name" name="displayName" className="input" defaultValue={name} required minLength={2} maxLength={80} autoComplete="nickname" />
       </div>
       <fieldset>
-        <legend className="label mb-2">Направления подготовки</legend>
+        <legend className="label mb-2">{t('Направления подготовки')}</legend>
         <div className="grid grid-cols-2 gap-2">
           {EXAMS.map((e) => (
             <label key={e} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border border-line-strong bg-surface px-4 font-semibold has-[:checked]:border-forest has-[:checked]:bg-mist-soft has-[:checked]:text-forest">
@@ -22,13 +24,13 @@ export function OnboardingForm({ name, tracks, goal }: { name: string; tracks: s
             </label>
           ))}
         </div>
-        <p className="hint mt-2">Это поможет Operations назначить вас в подходящий Pod. Изменить можно в настройках.</p>
+        <p className="hint mt-2">{t('Это поможет Operations назначить вас в подходящий Pod. Изменить можно в настройках.')}</p>
       </fieldset>
       <div className="field">
-        <label className="label" htmlFor="ob-goal">Ваша цель <span className="font-normal text-subtle">(необязательно)</span></label>
-        <textarea id="ob-goal" name="goal" className="input !min-h-20" maxLength={300} defaultValue={goal} placeholder="Например: 7.0 на IELTS к маю" />
+        <label className="label" htmlFor="ob-goal">{t('Ваша цель')} <span className="font-normal text-subtle">{t('(необязательно)')}</span></label>
+        <textarea id="ob-goal" name="goal" className="input !min-h-20" maxLength={300} defaultValue={goal} />
       </div>
-      <SubmitButton className="btn btn-primary btn-lg" pendingLabel="Сохраняем…">Перейти в кабинет</SubmitButton>
+      <SubmitButton className="btn btn-primary btn-lg" pendingLabel={t('Сохраняем…')}>{t('Перейти в кабинет')}</SubmitButton>
     </ActionForm>
   );
 }

@@ -21,13 +21,14 @@ export default async function DuelsPage() {
               exists (select 1 from pod_memberships a join pod_memberships b on a.pod_id=b.pod_id
                        where a.user_id=p.id and b.user_id=$1 and a.left_at is null and b.left_at is null) as podmate
          from profiles p where p.onboarded_at is not null and p.id <> $1 and p.is_demo = $2
+          and exists (select 1 from pod_memberships a join pod_memberships b on a.pod_id=b.pod_id join pods pod on pod.id=a.pod_id where a.user_id=p.id and b.user_id=$1 and a.left_at is null and b.left_at is null and pod.archived_at is null)
         order by podmate desc, p.display_name limit 300`, [actor.id, actor.isDemo]),
   ]);
   const ordered = [...sections].sort((a, b) => Number(!actor.examTracks.includes(a.exam as never)) - Number(!actor.examTracks.includes(b.exam as never)));
 
   return (
     <>
-      <PageHeader title="Дуэли" description={`${DUEL.questions} вопроса, по ${DUEL.answerSeconds} секунд на каждый. Победа +3, ничья +1. Побеждает тот, у кого больше верных ответов, при равенстве — кто быстрее.`} />
+      <PageHeader title="Дуэли" description={`${DUEL.questions} вопроса, по ${DUEL.answerSeconds} секунд на каждый. Вызовы только внутри Study Pod. Побеждает тот, у кого больше верных ответов, при равенстве — кто быстрее.`} />
       <div className="grid gap-5 lg:grid-cols-[1fr_1.3fr]">
         <div className="grid content-start gap-5">
           <Card as="section" aria-labelledby="challenge">
@@ -102,7 +103,7 @@ export default async function DuelsPage() {
           <Card as="section" aria-labelledby="history">
             <div className="flex items-center justify-between gap-3">
               <h2 id="history" className="text-lg">История</h2>
-              <Link href="/app/leaderboard" className="text-sm font-semibold text-forest hover:underline">Лидерборд</Link>
+              <Link href="/app/leaderboard" className="text-sm font-semibold text-forest hover:underline">Рейтинг Pod</Link>
             </div>
             {lobby.history.length ? (
               <ul className="mt-3 divide-y divide-line">

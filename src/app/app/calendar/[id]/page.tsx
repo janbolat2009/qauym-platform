@@ -42,6 +42,7 @@ export default async function EventPage({ params }: PageProps<'/app/calendar/[id
           <KeyValue items={[
             ['Когда', <span key="w" className="tabular inline-block first-letter:uppercase">{formatDate(e.starts_at, { weekday: true })}, {formatTime(e.starts_at)}–{formatTime(e.ends_at)}</span>],
             ['Часовой пояс', KZ_TZ_LABEL],
+            ['Формат', e.meeting_format==='offline'?'Офлайн · '+e.location:e.meeting_format==='online'||e.meeting_url?'Онлайн':'Уточняется'],
             ...(e.pod_exam ? [['Pod', `${e.pod_exam} Pod ${e.pod_number}`] as [string, string]] : []),
             ...(e.organizer_name ? [['Организатор', e.organizer_name] as [string, string]] : []),
           ]} />
@@ -72,7 +73,7 @@ export default async function EventPage({ params }: PageProps<'/app/calendar/[id
               <Video className="size-4" aria-hidden /> Подключиться к встрече
             </a>
           ) : null}
-          {!cancelled && !past && !e.meeting_url ? <p className="mt-3 rounded-2xl bg-mist-soft/70 p-3 text-sm text-muted">Ссылку на встречу добавит организатор. Мы пришлём уведомление за час до начала.</p> : null}
+          {!cancelled && !past && !e.meeting_url && e.meeting_format!=='offline' ? <p className="mt-3 rounded-2xl bg-mist-soft/70 p-3 text-sm text-muted">Ссылку на встречу добавит организатор. Мы пришлём уведомление за час до начала.</p> : null}
           {e.kind === 'pod_meeting' && e.my_attendance ? <div className="mt-4"><span className="text-sm text-subtle">Ваша посещаемость: </span><AttendanceBadge status={e.my_attendance} /></div> : null}
           {e.kind === 'pod_meeting' && past && !e.my_attendance && !canManage ? <div className="mt-4"><span className="text-sm text-subtle">Ваша посещаемость: </span><AttendanceBadge status="unmarked" /></div> : null}
           {e.requires_registration && !cancelled && !past ? (

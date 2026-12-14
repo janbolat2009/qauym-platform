@@ -90,27 +90,30 @@ type Draw = { drawId: string; question: PublicQuestion };
 
 export function RandomPractice({ initialDraw, remaining: initialRemaining, limit, exams, filters, defaultExam }: {
   initialDraw: Draw | null; remaining: number; limit: number; exams: string[];
-  filters: { exam: string; section: string; topic: string; n: number }[]; defaultExam: string;
+  filters: { exam: string; section: string; topic: string; difficulty:string|null; n: number }[]; defaultExam: string;
 }) {
   const [draw, setDraw] = useState<Draw | null>(initialDraw);
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [remaining, setRemaining] = useState(initialRemaining);
   const [exam, setExam] = useState(initialDraw?.question.exam ?? defaultExam);
   const [section, setSection] = useState('');
+  const [topic,setTopic]=useState('');
+  const [difficulty,setDifficulty]=useState('');
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
-  const sections = [...new Set(filters.filter((f) => f.exam === exam).map((f) => f.section).filter(Boolean))];
+  const sections = [...new Set(filters.filter((f) => !exam||f.exam === exam).map((f) => f.section).filter(Boolean))];
+  const topics=[...new Set(filters.filter(f=>(!exam||f.exam===exam)&&(!section||f.section===section)).map(f=>f.topic).filter(Boolean))];
 
   const next = () => start(async () => {
     setError(null);
-    const r = await drawPracticeAction({ exam, section: section || undefined });
+    const r = await drawPracticeAction({ exam, section: section || undefined,topic:topic||undefined,difficulty:difficulty||undefined });
     if (r?.ok && r.data?.draw) { setDraw(r.data.draw as Draw); setReveal(null); }
     else setError(r?.error ?? 'Не удалось получить вопрос');
   });
   const skip = () => start(async () => {
     if (!draw) return;
     await skipPracticeAction(draw.drawId);
-    const r = await drawPracticeAction({ exam, section: section || undefined });
+    const r = await drawPracticeAction({ exam, section: section || undefined,topic:topic||undefined,difficulty:difficulty||undefined });
     if (r?.ok && r.data?.draw) { setDraw(r.data.draw as Draw); setReveal(null); }
     else { setDraw(null); setError(r?.error ?? null); }
   });
@@ -127,17 +130,20 @@ export function RandomPractice({ initialDraw, remaining: initialRemaining, limit
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <div className="field">
             <label className="label" htmlFor="pr-exam">Экзамен</label>
-            <select id="pr-exam" className="input" value={exam} onChange={(e) => { setExam(e.target.value); setSection(''); }}>
+            <select id="pr-exam" className="input" value={exam} onChange={(e) => { setExam(e.target.value); setSection('');setTopic(''); }}>
+              <option value="">Любой экзамен</option>
               {exams.map((x) => <option key={x}>{x}</option>)}
             </select>
           </div>
           <div className="field">
             <label className="label" htmlFor="pr-section">Раздел</label>
-            <select id="pr-section" className="input" value={section} onChange={(e) => setSection(e.target.value)}>
+            <select id="pr-section" className="input" value={section} onChange={(e) => {setSection(e.target.value);setTopic('')}}>
               <option value="">Любой</option>
               {sections.map((s) => <option key={s}>{s}</option>)}
             </select>
           </div>
+          <label className="field">Тема<select className="input" value={topic} onChange={e=>setTopic(e.target.value)}><option value="">Любая</option>{topics.map(t=><option key={t}>{t}</option>)}</select></label>
+          <label className="field">Сложность<select className="input" value={difficulty} onChange={e=>setDifficulty(e.target.value)}><option value="">Любая</option><option value="easy">Лёгкая</option><option value="medium">Средняя</option><option value="hard">Сложная</option></select></label>
           <button type="button" className="btn btn-primary" onClick={next} disabled={pending || remaining === 0}>
             {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Shuffle className="size-4" aria-hidden />} {reveal ? 'Следующий вопрос' : 'Получить вопрос'}
           </button>

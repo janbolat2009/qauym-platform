@@ -1,17 +1,18 @@
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import ExcelJS from 'exceljs';
-import type { Database } from '@/server/db/client';
+import type { Database, Queryable } from '@/server/db/client';
 import { loadActor } from '@/server/authz';
 import { toKzLocalInput, kzDayKey } from '@/lib/time';
 import { actor, expectCode, newUser, podId, seededDb } from './helpers';
 import { answerDaily, answerPractice, dailyQuestion, drawPractice, practiceUsage, skipPractice } from '@/server/domain/practice';
 import { answerDuel, finalizeIfDue, invite, matchState, respond } from '@/server/domain/duels';
 import { getAssignment, issueAssignment, myAssignments, submitWork } from '@/server/domain/assignments';
-import { addMember, createPod, transferMember } from '@/server/domain/pods';
+import { addMember, createPod, getPod, podsForActor, transferMember } from '@/server/domain/pods';
 import { feedbackForOps, getHelpRequest, getTicket, myFeedback } from '@/server/domain/support';
 import { currentCycle, submitReport } from '@/server/domain/reports';
 import { commitBatch, createImportPreview, getBatch, updateBatchRow } from '@/server/domain/banks';
-import { computeProgress } from '@/server/domain/progress';
+import { assignmentProgress, computeProgress, periodRange } from '@/server/domain/progress';
+import { calendarItems, nextMeeting } from '@/server/domain/events';
 import { channelHistory, sendMessage } from '@/server/domain/community';
 
 let db: Database;
@@ -20,6 +21,44 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await db?.close();
+});
+
+describe('targeted dashboard reads', () => {
+  it('gets the same assignment summary with one query instead of the full report', async () => {
+    const a = await actor(db, 'Мадина Р.');
+    const calls: string[] = [];
+    const q: Queryable = { query: (sql, params) => { calls.push(sql); return db.query(sql, params); } };
+    const summary = await assignmentProgress(q, a.id, periodRange('7d'));
+    expect(calls).toHaveLength(1);
+    expect(summary).toEqual((await computeProgress(db, a, '7d')).assignments);
+  });
+
+  it('only queries a selected Pod, preserving the actor’s existing visibility', async () => {
+    const a = await actor(db, 'Мадина Р.');
+    const [p] = await podsForActor(db, a);
+    expect(p).toBeDefined();
+    const calls: unknown[][] = [];
+    const q: Queryable = { query: (sql, params) => { calls.push(params ?? []); return db.query(sql, params); } };
+    expect(await getPod(q, a, p.id)).toEqual(p);
+    expect(calls).toEqual([[[p.id]]]);
+    const outsider = await newUser(db, 'Проверка доступа к Pod');
+    await expectCode(getPod(q, outsider, p.id), 'FORBIDDEN');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('filtered calendar and next meeting match the full visible calendar, using one query each', async () => {
+    const a = await actor(db, 'Мадина Р.');
+    const from = new Date();
+    const to = new Date(from.getTime() + 90 * 86400_000);
+    const full = await calendarItems(db, a, { from, to });
+    const calls: string[] = [];
+    const q: Queryable = { query: (sql, params) => { calls.push(sql); return db.query(sql, params); } };
+    const meetings = await calendarItems(q, a, { from, to, kinds: ['pod_meeting'] });
+    expect(calls).toHaveLength(1);
+    expect(meetings).toEqual(full.filter(m => m.kind === 'pod_meeting'));
+    expect((await nextMeeting(q, a, from, to))?.id ?? null).toBe(meetings.find(m => m.status === 'scheduled')?.id ?? null);
+    expect(calls).toHaveLength(2);
+  });
 });
 
 describe('demo seed', () => {
@@ -74,7 +113,7 @@ describe('question of the day', () => {
 });
 
 describe('duels', () => {
-  it('runs a full match and writes the rating ledger exactly once', async () => {
+  it('runs a full match without giving study points', async () => {
     const p1 = await actor(db, 'Мадина Р.');
     const p2 = await actor(db, 'Данияр Е.');
     const inv = await db.tx((q) => invite(q, p1, p2.id, 'SAT', 'Math'));
@@ -92,13 +131,8 @@ describe('duels', () => {
     const [m] = await db.query(`select * from duel_matches where id=$1`, [matchId]);
     expect(m.status).toBe('finished');
     const ledger = await db.query(`select * from rating_ledger where match_id=$1`, [matchId]);
-    // global season + SAT Pod 1 season for each of the two players
-    expect(ledger.length).toBe(4);
+    expect(ledger.length).toBe(0);
     expect(await db.tx((q) => finalizeIfDue(q, matchId!))).toBe(false);
-    const again = await db.query(`select count(*)::int as n from rating_ledger where match_id=$1`, [matchId]);
-    expect(again[0].n).toBe(4);
-    const pts = ledger.filter((l) => !l.pod_id).map((l) => l.points).sort();
-    expect(m.result === 'draw' ? [1, 1] : [0, 3]).toEqual(pts);
   });
 });
 

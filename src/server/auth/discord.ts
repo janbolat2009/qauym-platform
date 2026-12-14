@@ -18,11 +18,13 @@ export interface DiscordUser {
   username: string;
   global_name: string | null;
   avatar: string | null;
+  email?:string|null;
+  verified?:boolean;
 }
 
 /** With a bot token we only need `identify`; membership is read with the bot. */
 export function oauthScopes() {
-  return env.discord.botToken ? 'identify' : 'identify guilds.members.read';
+  return env.discord.botToken ? 'identify email' : 'identify email guilds.members.read';
 }
 
 export function redirectUri() {

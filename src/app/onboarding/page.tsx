@@ -4,16 +4,19 @@ import { AuthFrame } from '@/components/auth-frame';
 import { requireActor } from '@/server/auth/session';
 import { getDb } from '@/server/db/client';
 import { OnboardingForm } from './form';
+import { cookies } from 'next/headers';
+import { languageOf } from '@/lib/interface-language';
 
 export const metadata: Metadata = { title: 'Добро пожаловать' };
 
 export default async function OnboardingPage() {
   const actor = await requireActor({ allowNotOnboarded: true });
+  const language=languageOf((await cookies()).get('kaum_language')?.value);
   if (actor.onboarded) redirect('/app');
   const [p] = await (await getDb()).query(`select goal from profiles where id=$1`, [actor.id]);
   return (
-    <AuthFrame title="Добро пожаловать в QAUYM" lead="Пара деталей — и кабинет готов.">
-      <OnboardingForm name={actor.displayName} tracks={actor.examTracks} goal={p?.goal ?? ''} />
+    <AuthFrame title={language==='en'?'Welcome to Kaum':language==='kz'?'Kaum-ға қош келдіңіз':'Добро пожаловать в Kaum'}>
+      <OnboardingForm name={actor.displayName} tracks={actor.examTracks} goal={p?.goal ?? ''} language={language}/>
     </AuthFrame>
   );
 }

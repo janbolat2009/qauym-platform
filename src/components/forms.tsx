@@ -31,7 +31,7 @@ export function ActionForm({
     if (state.ok) {
       if (resetOnSuccess) ref.current?.reset();
       onSuccess?.(state);
-      if (closeOnSuccess && closeDialog) setTimeout(closeDialog, 450);
+      if (closeOnSuccess && closeDialog) closeDialog();
     }
   }, [state, resetOnSuccess, onSuccess, closeOnSuccess, closeDialog]);
   return (

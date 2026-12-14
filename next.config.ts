@@ -21,6 +21,7 @@ const nextConfig: NextConfig = {
   // Classic dynamic rendering: almost every page depends on the session cookie.
   cacheComponents: false,
   poweredByHeader: false,
+  devIndicators: false,
   serverExternalPackages: ["@electric-sql/pglite", "exceljs", "postgres"],
   outputFileTracingIncludes: {
     "/*": ["./db/migrations/**/*"],

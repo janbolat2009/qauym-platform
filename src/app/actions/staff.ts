@@ -3,10 +3,10 @@
 import { act, bool, num, opt, str, type ActionResult } from '@/server/action';
 import { kzWeekStart } from '@/lib/time';
 import { closeAssignment, issueAssignment, savePlan } from '@/server/domain/assignments';
-import { addEventResource, cancelEvent, createEvent, markAttendance, rescheduleEvent, setMeetingUrl } from '@/server/domain/events';
+import { addEventResource, cancelEvent, createEvent, markAttendance, rescheduleEvent, setMeetingUrl, completeMeeting } from '@/server/domain/events';
 import { createLesson } from '@/server/domain/lessons';
 import { createCycle, submitReport } from '@/server/domain/reports';
-import { publishLeaderboard, resetRatings } from '@/server/domain/duels';
+import { awardPodPoints } from '@/server/domain/pod-points';
 import { addMember, archivePod, assignMentor, createPod, endMentor, removeMember, transferMember } from '@/server/domain/pods';
 import { archiveFeedback } from '@/server/domain/support';
 import {
@@ -48,7 +48,11 @@ export async function createMeetingAction(podId: string | null, _p: Prev, fd: Fo
     audience: podId ? 'pod' : ((str(fd, 'audience') || 'all') as 'all'),
     startLocal: str(fd, 'startLocal'), durationMin: num(fd, 'durationMin'),
     meetingUrl: opt(fd, 'meetingUrl'), requiresRegistration: bool(fd, 'requiresRegistration'),
+    meetingFormat: opt(fd,'meetingFormat') as 'online'|'offline'|undefined,location:opt(fd,'location'),
   }), { success: 'Событие создано, участники получили уведомление', revalidate: podId ? `/app/mentor/${podId}` : '/app/org/events' });
+}
+export async function completeMeetingAction(id:string,_p:Prev,_fd:FormData) {
+  return act(({q,actor})=>completeMeeting(q,actor,id),{success:'Встреча отмечена проведённой',revalidate:['/app/mentor','/app/calendar','/app']});
 }
 
 export async function meetingUrlAction(eventId: string, path: string, _p: Prev, fd: FormData) {
@@ -89,8 +93,8 @@ export async function reportAction(cycleId: string, podId: string, _p: Prev, fd:
   }), { success: (r) => (r.is_late ? `Отчёт сохранён (версия ${r.version}), отмечен как поздний` : `Отчёт сохранён (версия ${r.version})`), revalidate: `/app/mentor/${podId}` });
 }
 
-export async function publishLeaderboardAction(scope: 'global' | 'pod', podId: string | null, path: string, _p: Prev, _fd: FormData) {
-  return act(({ q, actor }) => publishLeaderboard(q, actor, scope, podId ?? undefined), { success: 'Таблица опубликована', revalidate: [path, '/app/leaderboard'] });
+export async function awardPodPointsAction(podId: string, _p: Prev, fd: FormData) {
+  return act(({q,actor}) => awardPodPoints(q,actor,podId,{id:str(fd,'requestId'),userId:str(fd,'userId'),points:num(fd,'points'),reason:str(fd,'reason')}),{success:'Баллы начислены',revalidate:['/app/mentor/'+podId,'/app/leaderboard','/app/pods/'+podId]});
 }
 
 // ───────────── Operations ─────────────
@@ -134,11 +138,6 @@ export async function archiveFeedbackAction(id: string, _p: Prev, _fd: FormData)
   return act(({ q, actor }) => archiveFeedback(q, actor, id), { success: 'Отзыв в архиве', revalidate: '/app/ops/feedback' });
 }
 
-export async function resetRatingsAction(_p: Prev, fd: FormData) {
-  const scope = str(fd, 'scope');
-  const target = scope === 'pod' ? { scope: 'pod' as const, podId: str(fd, 'podId') } : scope === 'all_pods' ? { scope: 'all_pods' as const } : { scope: 'global' as const };
-  return act(({ q, actor }) => resetRatings(q, actor, target, str(fd, 'confirm')), { success: 'Новый сезон начат. История матчей сохранена.', revalidate: ['/app/ops/ratings', '/app/leaderboard'] });
-}
 
 // ───────────── Organisation ─────────────
 export async function createTaskAction(_p: Prev, fd: FormData) {

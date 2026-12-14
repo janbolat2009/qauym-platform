@@ -7,10 +7,11 @@ import { plansForPod, podAssignments } from '@/server/domain/assignments';
 import { podMeetings } from '@/server/domain/events';
 import { currentCycle, reportFor, reportHistory } from '@/server/domain/reports';
 import { podHelpRequests } from '@/server/domain/support';
-import { activeSeason, latestPublication, standings } from '@/server/domain/duels';
+import { podPoints } from '@/server/domain/pod-points';
+import { randomUUID } from 'node:crypto';
 import { canManagePod } from '@/server/authz';
 import {
-  closeAssignmentAction, createMeetingAction, issueAssignmentAction, lessonAction, publishLeaderboardAction, reportAction, savePlanAction,
+  closeAssignmentAction, createMeetingAction, issueAssignmentAction, lessonAction, awardPodPointsAction, reportAction, savePlanAction,announcementAction,
 } from '@/app/actions/staff';
 import { ActionForm, ConfirmSubmit, SubmitButton } from '@/components/forms';
 import { LinkTabs } from '@/components/client';
@@ -23,7 +24,7 @@ export const dynamic = 'force-dynamic';
 
 const TABS = [
   ['overview', 'Обзор'], ['plan', 'План недели'], ['assignments', 'Задания'], ['meetings', 'Встречи'],
-  ['lessons', 'Записи'], ['report', 'Отчёт'], ['help', 'Помощь'], ['rating', 'Рейтинг'],
+  ['lessons', 'Записи и материалы'], ['report', 'Отчёт'], ['help', 'Помощь'], ['rating', 'Баллы'], ['announcements','Объявления'],
 ] as const;
 
 export default async function MentorPod({ params, searchParams }: PageProps<'/app/mentor/[podId]'>) {
@@ -160,6 +161,8 @@ export default async function MentorPod({ params, searchParams }: PageProps<'/ap
                   <TextField label="Длительность, мин" name="durationMin" type="number" min={15} max={480} defaultValue={60} required />
                 </div>
                 <TextField label="Ссылка на встречу" name="meetingUrl" type="url" placeholder="https://meet.google.com/…" hint="Вставьте реальную ссылку Google Meet / Zoom / Teams. Можно добавить позже." />
+                <label className="field">Формат<select name="meetingFormat" className="input"><option value="online">Онлайн</option><option value="offline">Офлайн</option></select></label>
+                <TextField label="Место офлайн-встречи" name="location" maxLength={300}/>
                 <TextArea label="Описание" name="description" rows={3} maxLength={4000} />
                 <SubmitButton pendingLabel="Создаём…">Создать встречу</SubmitButton>
               </ActionForm>
@@ -256,16 +259,22 @@ export default async function MentorPod({ params, searchParams }: PageProps<'/ap
         ) : <EmptyState title="Запросов помощи нет" />;
       })() : null}
 
+      {tab==='announcements'?<Card><h2 className="text-lg">Объявление для группы</h2><ActionForm action={announcementAction} className="mt-4 grid gap-3"><input type="hidden" name="audience" value="pod"/><input type="hidden" name="podId" value={podId}/><TextField label="Заголовок" name="title" required maxLength={160}/><TextArea label="Текст" name="body" rows={4} required maxLength={4000}/><SubmitButton>Опубликовать</SubmitButton></ActionForm></Card>:null}
       {tab === 'rating' ? await (async () => {
-        const season = await activeSeason(db, 'pod', podId);
-        const [rows, pub] = await Promise.all([season ? standings(db, season.id, 50) : Promise.resolve([]), latestPublication(db, 'pod', podId)]);
+        const rows = await podPoints(db, actor, podId);
         return (
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div><h2 className="text-lg">Рейтинг Pod</h2><p className="text-sm text-muted">{pub ? `Последняя публикация: ${formatDateTime(pub.published_at)}` : 'Ещё не публиковался'}</p></div>
-              <ActionForm action={publishLeaderboardAction.bind(null, 'pod', podId, path)}><ConfirmSubmit className="btn btn-primary" confirmLabel="Опубликовать таблицу">Опубликовать текущую таблицу</ConfirmSubmit></ActionForm>
+              <div><h2 className="text-lg">Рейтинг Pod</h2><p className="text-sm text-muted">Баллы за работу в группе.</p></div>
             </div>
-            {rows.length ? <ol className="mt-4 divide-y divide-line">{rows.map((r, i) => <li key={r.user_id} className="flex items-center gap-3 py-2.5 text-sm"><span className="tabular w-6 font-display font-extrabold text-forest">{i + 1}</span><span className="flex-1">{r.display_name}</span><span className="tabular font-semibold">{r.points}</span></li>)}</ol> : <p className="mt-3 text-sm text-muted">В этом сезоне ещё нет результатов.</p>}
+            <ActionForm action={awardPodPointsAction.bind(null,podId)} className="mt-4 grid gap-3">
+              <input type="hidden" name="requestId" value={randomUUID()} />
+              <label className="field">Участник<select className="input" name="userId" required>{rows.map(r => <option key={r.user_id} value={r.user_id}>{r.display_name}</option>)}</select></label>
+              <label className="field">Баллы<input className="input" type="number" name="points" min={1} max={1000} required /></label>
+              <label className="field">Причина<input className="input" name="reason" required maxLength={400} /></label>
+              <SubmitButton disabled={!rows.length}>Начислить баллы</SubmitButton>
+            </ActionForm>
+            {rows.length ? <ol className="mt-4 divide-y divide-line">{rows.map((r, i) => <li key={r.user_id} className="flex items-center gap-3 py-2.5 text-sm"><span className="tabular w-6 font-display font-extrabold text-forest">{i + 1}</span><span className="flex-1">{r.display_name}</span><span className="tabular font-semibold">{r.points}</span></li>)}</ol> : <p className="mt-3 text-sm text-muted">Участников пока нет.</p>}
           </Card>
         );
       })() : null}

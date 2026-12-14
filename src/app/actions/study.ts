@@ -2,14 +2,30 @@
 
 import { act, bool, num, opt, str, type ActionResult } from '@/server/action';
 import { submitWork } from '@/server/domain/assignments';
+import { savePersonalEvent, deletePersonalEvent } from '@/server/domain/personal-events';
 import { setRegistration } from '@/server/domain/events';
-import { answerDaily, answerPractice, drawPractice, skipPractice } from '@/server/domain/practice';
+import { answerDaily, answerPractice, drawPractice, skipPractice, reviewMistake, saveWord } from '@/server/domain/practice';
 import { saveProgress } from '@/server/domain/lessons';
 import { answerDuel, cancelInvitation, invite, matchState, respond } from '@/server/domain/duels';
 import { acceptAnswer, answerThread, createThread, deleteMessage, editOwn, hideQa, sendMessage } from '@/server/domain/community';
 import { createHelpRequest, createTicket, leaveFeedback, replyHelp, replyTicket, resolveHelp, updateTicket } from '@/server/domain/support';
 
 type Prev = ActionResult;
+
+export async function savePersonalEventAction(id:string|null,_p:Prev,fd:FormData) {
+  return act(({q,actor})=>savePersonalEvent(q,actor,id,{title:str(fd,'title'),description:str(fd,'description'),start:str(fd,'start'),reminder:str(fd,'reminder'),kind:str(fd,'kind')}),{revalidate:'/app/calendar',redirectTo:()=>'/app/calendar'});
+}
+export async function deletePersonalEventAction(id:string,_p:Prev,_fd:FormData) {
+  return act(({q,actor})=>deletePersonalEvent(q,actor,id),{revalidate:'/app/calendar',redirectTo:()=>'/app/calendar'});
+}
+
+export async function reviewMistakeAction(attemptId:string,index:number) {
+  return act(({q,actor})=>reviewMistake(q,actor,attemptId,index),{data:r=>({reveal:r})});
+}
+
+export async function saveWordAction(wordId:string,save:boolean,_p:Prev,_fd:FormData) {
+  return act(({q,actor})=>saveWord(q,actor,wordId,save),{success:save?'Слово сохранено':'Слово удалено из флеш-карт', revalidate:'/app/practice'});
+}
 
 // ───────────── Assignments & events ─────────────
 export async function submitWorkAction(assignmentId: string, _p: Prev, fd: FormData) {
@@ -30,11 +46,11 @@ export async function registrationAction(eventId: string, going: boolean, _p: Pr
 // ───────────── Practice ─────────────
 export async function answerDailyAction(scheduleId: string, selectedIndex: number) {
   return act(({ q, actor }) => answerDaily(q, actor, scheduleId, selectedIndex), {
-    data: (r) => ({ reveal: r }), revalidate: '/app',
+    data: (r) => ({ reveal: r }), revalidatePages: ['/app/practice', '/app/practice/review', '/app/progress', '/app'],
   });
 }
 
-export async function drawPracticeAction(f: { exam: string; section?: string; topic?: string }) {
+export async function drawPracticeAction(f: { exam: string; section?: string; topic?: string;difficulty?:string }) {
   return act(({ q, actor }) => drawPractice(q, actor, f), { data: (r) => ({ draw: r }) });
 }
 
@@ -44,7 +60,7 @@ export async function skipPracticeAction(drawId: string) {
 
 export async function answerPracticeAction(drawId: string, selectedIndex: number) {
   return act(({ q, actor }) => answerPractice(q, actor, drawId, selectedIndex), {
-    data: (r) => ({ reveal: r }), revalidate: '/app',
+    data: (r) => ({ reveal: r }), revalidatePages: ['/app/practice', '/app/practice/review', '/app/progress', '/app'],
   });
 }
 

@@ -59,20 +59,27 @@ export function computeStreak(days: Set<string>, today: string) {
   return n;
 }
 
-export async function computeProgress(q: Queryable, a: Actor, period: PeriodKey, podId?: string | null): Promise<Progress> {
-  const range = periodRange(period);
+/** Lightweight summary shared by the dashboard and full progress report. */
+export async function assignmentProgress(q: Queryable, userId: string, range: { from: string; to: string }, podId: string | null = null): Promise<Progress['assignments']> {
   const fromIso = kzDayStart(range.from).toISOString();
   const toIso = kzDayStart(addDays(range.to, 1)).toISOString();
-  const pod = podId ?? null;
-
-  const [asg] = await q.query(
+  const [asg] = await q.query<{ assigned: number; submitted: number; on_time: number; late: number }>(
     `select count(*)::int as assigned, count(s.id)::int as submitted,
             count(s.id) filter (where not s.is_late)::int as on_time, count(s.id) filter (where s.is_late)::int as late
        from assignment_recipients r join assignments a on a.id = r.assignment_id
        left join submissions s on s.assignment_id = r.assignment_id and s.user_id = r.user_id
       where r.user_id = $1 and a.due_at >= $2::timestamptz and a.due_at < $3::timestamptz and ($4::uuid is null or a.pod_id = $4)`,
-    [a.id, fromIso, toIso, pod],
+    [userId, fromIso, toIso, podId],
   );
+  return { assigned: asg.assigned, submitted: asg.submitted, onTime: asg.on_time, late: asg.late };
+}
+
+export async function computeProgress(q: Queryable, a: Actor, period: PeriodKey, podId?: string | null): Promise<Progress> {
+  const range = periodRange(period);
+  const fromIso = kzDayStart(range.from).toISOString();
+  const toIso = kzDayStart(addDays(range.to, 1)).toISOString();
+  const pod = podId ?? null;
+  const assignments = await assignmentProgress(q, a.id, range, pod);
 
   const acc = await q.query<{ exam: string; correct: number; total: number }>(
     `select exam, count(*) filter (where is_correct)::int as correct, count(*)::int as total
@@ -101,11 +108,10 @@ export async function computeProgress(q: Queryable, a: Actor, period: PeriodKey,
   );
 
   const [duels] = await q.query(
-    `select count(*) filter (where outcome='win')::int as wins, count(*) filter (where outcome='draw')::int as draws,
-            count(*) filter (where outcome='loss')::int as losses, coalesce(sum(points),0)::int as points
-       from rating_ledger l join rating_seasons s on s.id = l.season_id
-      where l.user_id=$1 and l.created_at >= $2::timestamptz and l.created_at < $3::timestamptz
-        and (case when $4::uuid is null then s.scope='global' else l.pod_id = $4 end)`,
+    `select count(*) filter (where winner_id=$1)::int as wins, count(*) filter (where result='draw')::int as draws,
+            count(*) filter (where winner_id is not null and winner_id<>$1)::int as losses, 0::int as points
+       from duel_matches where status='finished' and $1 in (player1_id,player2_id) and finished_at >= $2::timestamptz and finished_at < $3::timestamptz
+        and ($4::uuid is null or (player1_id=$1 and $4=any(p1_pod_ids)) or (player2_id=$1 and $4=any(p2_pod_ids)))`,
     [a.id, fromIso, toIso, pod],
   );
 
@@ -146,7 +152,7 @@ export async function computeProgress(q: Queryable, a: Actor, period: PeriodKey,
   return {
     range,
     scope: { podId: pod },
-    assignments: { assigned: asg.assigned, submitted: asg.submitted, onTime: asg.on_time, late: asg.late },
+    assignments,
     accuracy: { correct, total, byExam: acc },
     activeDays: active.size,
     streak: computeStreak(streakDays, kzDayKey()),

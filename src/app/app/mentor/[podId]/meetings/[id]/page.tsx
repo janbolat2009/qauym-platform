@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { pageCtx, orNotFound, isUuid } from '@/server/page';
 import { attendanceSheet, getEvent } from '@/server/domain/events';
-import { attendanceAction, cancelMeetingAction, meetingUrlAction, rescheduleMeetingAction, resourceAction } from '@/app/actions/staff';
+import { attendanceAction, cancelMeetingAction, meetingUrlAction, rescheduleMeetingAction, resourceAction, completeMeetingAction } from '@/app/actions/staff';
 import { ActionForm, ConfirmSubmit, SubmitButton } from '@/components/forms';
 import { Badge, Card, KeyValue, PageHeader, TextField } from '@/components/ui';
 import { Notice } from '@/components/staff-ui';
@@ -60,8 +60,9 @@ export default async function MeetingAdmin({ params }: PageProps<'/app/mentor/[p
 
         <div className="grid content-start gap-5">
           <Card>
-            <KeyValue items={[['Когда', `${formatDateTime(e.starts_at)}–${formatTime(e.ends_at)}`], ['Статус', cancelled ? 'Отменена' : 'Запланирована']]} />
-            {!cancelled ? (
+            <KeyValue items={[['Когда', `${formatDateTime(e.starts_at)}–${formatTime(e.ends_at)}`], ['Статус', cancelled ? 'Отменена' : e.conducted_at?'Проведена':'Запланирована'],['Формат', e.meeting_format==='offline'?'Офлайн · '+e.location:'Онлайн']]} />
+            {!cancelled&&started&&!e.conducted_at?<ActionForm action={completeMeetingAction.bind(null,id)} className="mt-3"><SubmitButton>Отметить проведённой</SubmitButton></ActionForm>:null}
+            {!cancelled&&e.meeting_format!=='offline' ? (
               <ActionForm action={meetingUrlAction.bind(null, id, path)} className="mt-4 grid gap-2">
                 <TextField label="Ссылка на встречу" name="meetingUrl" type="url" defaultValue={e.meeting_url ?? ''} placeholder="https://meet.google.com/…" hint="Только реальные ссылки Meet, Zoom, Teams или Discord." />
                 <SubmitButton className="btn btn-secondary btn-sm">Сохранить ссылку</SubmitButton>

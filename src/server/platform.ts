@@ -30,7 +30,14 @@ export async function notify(q: Queryable, userIds: string[], n: NotificationInp
   for (const uid of unique) {
     await q.query(
       `insert into notifications (user_id, kind, title, body, link, dedupe_key)
-       values ($1,$2,$3,$4,$5,$6) on conflict (dedupe_key) do nothing`,
+       select $1,$2,$3,$4,$5,$6 from profiles where id=$1 and notify_inapp and
+         case when $2='meeting_reminder' then notify_meetings
+              when $2='assignment_reminder' then notify_deadlines
+              when $2='assignment_new' then notify_assignments
+              when $2='announcement' then notify_announcements
+              when $2='daily_practice' then notify_daily
+              else true end
+       on conflict (dedupe_key) do nothing`,
       [uid, n.kind, n.title, n.body ?? '', n.link ?? null, n.dedupeKey ? `${n.dedupeKey}:${uid}` : null],
     );
   }
@@ -86,6 +93,12 @@ async function eventAudience(q: Queryable, eventId: string): Promise<string[]> {
 }
 
 const HANDLERS: Record<string, (q: Queryable, job: JobRow) => Promise<'done' | 'cancelled'>> = {
+  async personal_reminder(q,job) {
+    const [e]=await q.query('select e.*,p.notify_reminders from personal_events e join profiles p on p.id=e.user_id where e.id=$1',[job.ref_id]);
+    if(!e||!e.reminder_at||new Date(e.reminder_at)>new Date()||!e.notify_reminders) return 'cancelled';
+    await notify(q,[e.user_id],{kind:'personal_reminder',title:e.title,body:e.description,link:'/app/calendar/personal?event='+e.id,dedupeKey:'personal:'+e.id+':'+new Date(e.reminder_at).toISOString()});
+    return 'done';
+  },
   async meeting_reminder(q, job) {
     const [e] = await q.query(`select id, title, status, starts_at from events where id = $1`, [job.ref_id]);
     if (!e || e.status !== 'scheduled' || new Date(e.starts_at) < new Date()) return 'cancelled';

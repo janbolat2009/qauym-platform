@@ -2,10 +2,12 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { AlertCircle, Info } from 'lucide-react';
 import { AuthFrame } from '@/components/auth-frame';
-import { discordConfigured, env } from '@/server/env';
+import { discordConfigured, env, googleConfigured } from '@/server/env';
 import { getSession } from '@/server/auth/session';
 import { DEMO_PERSONAS } from '@/server/db/seed';
 import { DemoForm } from './demo-form';
+import { cookies } from 'next/headers';
+import { languageOf,translate } from '@/lib/interface-language';
 
 export const metadata: Metadata = { title: 'Вход' };
 
@@ -30,16 +32,20 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
   const sp = await searchParams;
   const error = typeof sp.error === 'string' ? ERRORS[sp.error] : undefined;
   const configured = discordConfigured();
+  const lang=languageOf((await cookies()).get('kaum_language')?.value);
+  const t=(value:string)=>translate(lang,value);
+  const lead=lang==='en'?'Sign in with Google or Discord. If you already have a profile, connect the second account in settings.':lang==='kz'?'Google немесе Discord арқылы кір. Профилің бар болса, екінші аккаунтты баптауларда байланыстыр.':'Войдите через Google или Discord. Если у вас уже есть профиль, привяжите второй аккаунт в настройках.';
   return (
-    <AuthFrame title="Вход в QAUYM" lead="Платформа открыта участникам Discord-сервера QAUYM. Вход — через ваш аккаунт Discord, отдельный пароль не нужен.">
+    <AuthFrame title={t('Вход в Kaum')} lead={lead}>
       {error ? (
         <p role="alert" className="mb-5 flex items-start gap-2 rounded-2xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
           <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> {error}
         </p>
       ) : null}
+      {googleConfigured()?<a href="/api/auth/google/start" className="btn btn-secondary btn-lg mb-3 w-full">{t('Войти через Google')}</a>:null}
       {configured ? (
         <a href="/api/auth/discord/start" className="btn btn-lg w-full bg-[#5865F2] text-white hover:bg-[#4752c4]">
-          <DiscordIcon /> Войти через Discord
+          <DiscordIcon /> {t('Войти через Discord')}
         </a>
       ) : (
         <p className="flex items-start gap-2 rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-muted">

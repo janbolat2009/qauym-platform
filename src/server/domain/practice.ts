@@ -99,14 +99,14 @@ export async function practiceUsage(q: Queryable, userId: string) {
 }
 
 export async function practiceFilters(q: Queryable) {
-  return q.query<{ exam: string; section: string; topic: string; n: number }>(
-    `select qu.exam, qu.section, qu.topic, count(*)::int as n from questions qu join content_banks b on b.id = qu.bank_id
-      where b.kind = 'practice' and qu.deleted_at is null group by 1,2,3 order by 1,2,3`,
+  return q.query<{ exam: string; section: string; topic: string; difficulty:string|null; n: number }>(
+    `select qu.exam, qu.section, qu.topic,qu.difficulty, count(*)::int as n from questions qu join content_banks b on b.id = qu.bank_id
+      where b.kind = 'practice' and qu.deleted_at is null group by 1,2,3,4 order by 1,2,3,4`,
   );
 }
 
 /** Server picks the question; the client only receives a draw id + public fields. */
-export async function drawPractice(q: Queryable, a: Actor, f: { exam: string; section?: string; topic?: string }) {
+export async function drawPractice(q: Queryable, a: Actor, f: { exam: string; section?: string; topic?: string;difficulty?:string }) {
   await rateLimit(q, 'practice_draw', a.id, 60, 60);
   const usage = await practiceUsage(q, a.id);
   if (usage.remaining === 0) throw new AppError('LIMIT', 'На сегодня лимит из 5 ответов исчерпан. Новые ответы — завтра по времени Астаны.');
@@ -116,11 +116,12 @@ export async function drawPractice(q: Queryable, a: Actor, f: { exam: string; se
     `select qv.id as version_id, qv.stem, qv.choices, qu.exam, qu.section, qu.topic
        from questions qu join content_banks b on b.id = qu.bank_id and b.kind = 'practice'
        join question_versions qv on qv.question_id = qu.id and qv.version = qu.current_version
-      where qu.deleted_at is null and qu.exam = $1
+      where qu.deleted_at is null and ($1::text is null or qu.exam = $1)
         and ($2::text is null or qu.section = $2) and ($3::text is null or qu.topic = $3)
+        and ($5::text is null or qu.difficulty=$5)
       order by (exists (select 1 from attempts at where at.user_id = $4 and at.question_version_id = qv.id)), random()
       limit 1`,
-    [f.exam, f.section || null, f.topic || null, a.id],
+    [f.exam||null, f.section || null, f.topic || null, a.id,f.difficulty||null],
   );
   if (!row) throw notFound('По этим фильтрам пока нет вопросов');
   const [draw] = await q.query(
@@ -207,4 +208,37 @@ export async function attemptHistory(q: Queryable, a: Actor, limit = 30) {
       where at.user_id = $1 order by at.answered_at desc limit $2`,
     [a.id, limit],
   );
+}
+
+export async function mistakes(q: Queryable, a: Actor) {
+  return q.query<{ attempt_id:string; selected_index:number; stem:string; choices:string[]; exam:string; section:string; topic:string }>(`
+    with last_errors as (
+      select distinct on(question_version_id) * from attempts where user_id=$1 and not is_correct
+        order by question_version_id,answered_at desc,id desc
+    )
+    select at.id as attempt_id, at.selected_index, qv.stem,qv.choices,at.exam,at.section,qu.topic
+      from last_errors at join question_versions qv on qv.id=at.question_version_id join questions qu on qu.id=qv.question_id
+      left join mistake_reviews r on r.attempt_id=at.id
+      where not coalesce(r.is_correct,false)
+      order by at.answered_at desc limit 50`,[a.id]);
+}
+
+export async function reviewMistake(q: Queryable,a:Actor,attemptId:string,selectedIndex:number) {
+  const [row]=await q.query(`select at.id,qv.correct_index,qv.explanation,jsonb_array_length(qv.choices) n
+    from attempts at join question_versions qv on qv.id=at.question_version_id where at.id=$1 and at.user_id=$2 and not at.is_correct for update of at`,[attemptId,a.id]);
+  if(!row) throw notFound('Вопрос не найден');
+  if(!Number.isInteger(selectedIndex)||selectedIndex<0||selectedIndex>=row.n) throw invalid('Выберите вариант ответа');
+  const isCorrect=selectedIndex===row.correct_index;
+  await q.query(`insert into mistake_reviews(attempt_id,selected_index,is_correct) values($1,$2,$3)
+    on conflict(attempt_id) do update set selected_index=excluded.selected_index,is_correct=excluded.is_correct,attempts_count=mistake_reviews.attempts_count+1,reviewed_at=now()`,[attemptId,selectedIndex,isCorrect]);
+  return {selectedIndex,correctIndex:row.correct_index,isCorrect,explanation:row.explanation};
+}
+
+export async function saveWord(q: Queryable,a:Actor,wordId:string,save:boolean) {
+  if(save) { const [w]=await q.query('select id from vocabulary_entries where id=$1 and deleted_at is null',[wordId]); if(!w) throw notFound('Слово не найдено');
+    await q.query('insert into saved_words(user_id,word_id) values($1,$2) on conflict do nothing',[a.id,wordId]);
+  } else await q.query('delete from saved_words where user_id=$1 and word_id=$2',[a.id,wordId]);
+}
+export async function flashcards(q:Queryable,a:Actor) {
+  return q.query('select v.* from saved_words s join vocabulary_entries v on v.id=s.word_id where s.user_id=$1 and v.deleted_at is null order by s.created_at desc',[a.id]);
 }

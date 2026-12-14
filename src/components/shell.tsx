@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import clsx from 'clsx';
@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import type { NavGroup, NavIcon, NavItem } from '@/server/nav';
 import { Logo } from './brand';
-import { logoutAction } from '@/app/actions/auth';
+import { logoutAction,changeLanguageAction } from '@/app/actions/auth';
+import { translate,type Language } from '@/lib/interface-language';
 
 const ICONS: Record<NavIcon, typeof Home> = {
   home: Home, pods: Users, calendar: CalendarDays, assignments: ClipboardList, lessons: BookOpen, practice: Target,
@@ -25,6 +26,11 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(href + '/');
 }
 
+function NavigationPending() {
+  const { pending } = useLinkStatus();
+  return <span aria-hidden className={clsx('ml-auto size-3 shrink-0 rounded-full border border-current border-t-transparent', pending ? 'opacity-100 motion-safe:animate-spin' : 'opacity-0')} />;
+}
+
 function SideLink({ item, pathname, onNavigate }: { item: NavItem; pathname: string; onNavigate?: () => void }) {
   const Icon = ICONS[item.icon];
   const on = isActive(pathname, item.href);
@@ -35,6 +41,7 @@ function SideLink({ item, pathname, onNavigate }: { item: NavItem; pathname: str
       {on ? <span aria-hidden className="absolute -left-3 top-2 bottom-2 w-1 rounded-r-full bg-mint" /> : null}
       <Icon className={clsx('size-[18px] shrink-0', on ? 'text-mint' : 'text-ivory/60 group-hover:text-ivory/90')} aria-hidden />
       <span className="truncate">{item.label}</span>
+      <NavigationPending />
     </Link>
   );
 }
@@ -62,13 +69,14 @@ function NavContent({ groups, footer, pathname, onNavigate }: { groups: NavGroup
 }
 
 export function AppShell({
-  groups, footer, mobile, user, unread, isDemo, children,
+  groups, footer, mobile, user, unread, isDemo, children,language,
 }: {
   groups: NavGroup[]; footer: NavItem[]; mobile: NavItem[];
   user: { name: string; avatarUrl: string | null; roleLabel: string };
-  unread: number; isDemo: boolean; children: ReactNode;
+  unread: number; isDemo: boolean; children: ReactNode;language:Language;
 }) {
   const pathname = usePathname();
+  const t=(value:string)=>translate(language,value);
   const [drawer, setDrawer] = useState(false);
   const reduce = useReducedMotion();
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -120,10 +128,11 @@ export function AppShell({
             <Link href="/app" className="lg:hidden" aria-label="Обзор"><Logo size="sm" /></Link>
             <form action="/app/search" role="search" className="relative hidden max-w-sm flex-1 md:block">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle" aria-hidden />
-              <label htmlFor="top-search" className="sr-only">Поиск по урокам и вопросам</label>
-              <input id="top-search" name="q" type="search" placeholder="Поиск по урокам и вопросам" className="input !min-h-10 !rounded-full !pl-9 text-sm" />
+              <label htmlFor="top-search" className="sr-only">{t('Поиск по урокам и вопросам')}</label>
+              <input id="top-search" name="q" type="search" placeholder={t('Поиск по урокам и вопросам')} className="input !min-h-10 !rounded-full !pl-9 text-sm" />
             </form>
             <div className="ml-auto flex items-center gap-1">
+              <label className="sr-only" htmlFor="header-language">Language</label><select id="header-language" className="rounded-lg border border-line bg-surface px-2 py-2 text-sm" value={language} onChange={e=>{const fd=new FormData();fd.set('lang',e.target.value);void changeLanguageAction(fd);}}><option value="en">EN</option><option value="ru">RU</option><option value="kz">KZ</option></select>
               <Link href="/app/search" className="btn btn-ghost !px-2.5 md:hidden" aria-label="Поиск"><Search className="size-5" aria-hidden /></Link>
               <Link href="/app/notifications" className="btn btn-ghost relative !px-2.5" aria-label={unread ? `Уведомления: ${unread} новых` : 'Уведомления'}>
                 <Bell className="size-5" aria-hidden />

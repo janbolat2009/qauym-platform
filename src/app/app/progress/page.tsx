@@ -53,7 +53,7 @@ export default async function ProgressPage({ searchParams }: PageProps<'/app/pro
         <Card><Stat label="Точность ответов" value={p.accuracy.total ? `${acc}%` : '—'} hint={<>{p.accuracy.correct} из {p.accuracy.total} · <Delta now={acc} before={prevAcc} unit=" п.п." /></>} /></Card>
         <Card><Stat label="Задания сданы" value={`${p.assignments.submitted}/${p.assignments.assigned}`} hint={`вовремя ${p.assignments.onTime}, поздно ${p.assignments.late}`} /></Card>
         <Card><Stat label="Активные дни" value={`${p.activeDays}/${p.range.days}`} hint={`серия: ${p.streak} ${plural(p.streak, 'день', 'дня', 'дней')} подряд`} /></Card>
-        <Card><Stat label="Дуэли" value={`${p.duels.points} ${plural(p.duels.points, 'очко', 'очка', 'очков')}`} hint={`победы ${p.duels.wins} · ничьи ${p.duels.draws} · поражения ${p.duels.losses}`} /></Card>
+        <Card><Stat label="Дуэли" value={String(p.duels.wins + p.duels.draws + p.duels.losses)} hint={`победы ${p.duels.wins} · ничьи ${p.duels.draws} · поражения ${p.duels.losses}`} /></Card>
       </div>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[1.6fr_1fr]">

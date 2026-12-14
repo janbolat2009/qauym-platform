@@ -88,7 +88,7 @@ export function DuelMatch({ initial, total }: { initial: State; total: number })
       <div className="card card-pad text-center animate-fade-up" role="status">
         <Trophy className={clsx('mx-auto size-12', outcome === 'win' ? 'text-forest' : 'text-calm')} aria-hidden />
         <p className="mt-3 font-display text-3xl font-extrabold">{outcome === 'win' ? 'Победа!' : outcome === 'draw' ? 'Ничья' : 'Поражение'}</p>
-        <p className="mt-1 text-sm text-muted">{outcome === 'win' ? '+3 очка в рейтинге' : outcome === 'draw' ? '+1 очко в рейтинге' : '0 очков — в следующий раз получится'}</p>
+        <p className="mt-1 text-sm text-muted">Результат сохранён в истории матчей.</p>
         <div className="mx-auto mt-6 grid max-w-md grid-cols-2 gap-3 text-left">
           <ScoreBox name={`${me} (вы)`} correct={myC} time={myT} total={total} highlight={outcome === 'win'} />
           <ScoreBox name={them} correct={thC} time={thT} total={total} highlight={outcome === 'loss'} />

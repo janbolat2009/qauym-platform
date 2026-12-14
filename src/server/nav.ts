@@ -20,8 +20,6 @@ export function buildNav(a: Actor): NavGroup[] {
         { href: '/app/assignments', label: 'Задания', icon: 'assignments' },
         { href: '/app/lessons', label: 'Уроки', icon: 'lessons' },
         { href: '/app/practice', label: 'Практика', icon: 'practice' },
-        { href: '/app/duels', label: 'Дуэли', icon: 'duels' },
-        { href: '/app/leaderboard', label: 'Лидерборд', icon: 'leaderboard' },
         { href: '/app/progress', label: 'Прогресс', icon: 'progress' },
       ],
     },
@@ -33,8 +31,10 @@ export function buildNav(a: Actor): NavGroup[] {
       ],
     },
   ];
+  if (a.mentorPodIds.length) groups.splice(0, groups.length);
   const work: NavItem[] = [];
   if (a.mentorPodIds.length || isOps(a)) work.push({ href: '/app/mentor', label: 'Кабинет ментора', icon: 'mentor' });
+  if(a.mentorPodIds.length&&a.memberPodIds.length) work.push({href:'/app?view=member',label:'Личный кабинет участника',icon:'home'});
   if (isOps(a)) work.push({ href: '/app/ops', label: 'Operations', icon: 'ops' });
   if (canOpenOrg(a))
     work.push({ href: '/app/org', label: 'Организация', icon: 'org' });

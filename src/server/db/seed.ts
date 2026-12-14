@@ -29,10 +29,18 @@ const OTHERS = [
   { key: 'nurlan', name: 'Нурлан Д.', tracks: ['NUET'] },
 ];
 
-type Q = [exam: string, section: string, topic: string, stem: string, choices: string[], correct: number, explanation: string];
+type Q = [exam: string, section: string, topic: string, stem: string, choices: string[], correct: number, explanation: string, difficulty?: "easy"|"medium"|"hard"];
 
 // Original demo questions (пример). Not taken from official tests.
 const QUESTIONS: Q[] = [
+  ["SAT","Math","Advanced Math","For the quadratic function f(x)=x²−(k+3)x+3k, one zero is twice the other. If k>3, what is k?",["4","5","6","9"],2,"Factor (x−3)(x−k). Since k>3, k=2×3=6.","hard"],
+  ["SAT","Reading and Writing","Transitions","A study found that urban trees reduced surface temperature during the day. ______, researchers observed little change in overnight air temperatures. Which transition best completes the text?",["Consequently","However","Furthermore","For instance"],1,"The second sentence contrasts the reported daytime and nighttime effects.","medium"],
+  ["IELTS","Reading","True/False/Not Given","Text: In 2019, the city began collecting rainwater at schools. The tanks supplied gardens during the summer. Officials measured savings in water use, but did not record maintenance costs. Statement: The study found that maintenance costs decreased.",["True","False","Not Given"],2,"Maintenance costs were not recorded, so whether they decreased is unknown.","medium"],
+  ["IELTS","Reading","Matching Headings","Paragraph: Early maps of the river used different scales, making direct comparison impossible. Researchers identified unchanged landmarks, then aligned the maps with satellite images. Choose the best heading.",["Unexpected costs of river transport","A method for comparing historical records","A decline in satellite accuracy","The history of river navigation"],1,"The paragraph explains a method to align records using common landmarks.","hard"],
+  ["AP","Calculus AB","Accumulation","A rate is given by r(t)=6t−3t² for 0≤t≤3. Which value equals the net accumulation from t=0 to t=3?",["0","9","18","27"],0,"Integrate: [3t²−t³] from 0 to 3 equals 27−27=0.","medium"],
+  ["AP","Calculus BC","Series","Which interval describes convergence of the series Σ (x/3)^n/n, n≥1?",["(−3,3)","[−3,3]","[−3,3)","(−3,3]"],2,"The radius is 3. At −3 the alternating harmonic series converges; at 3 the harmonic series diverges.","hard"],
+  ["NUET","Math","Rates","Two pumps deliver 8 and 12 litres per minute. Both run together for 3 minutes, then the first stops. When will a 180-litre tank be full?",["9 minutes","12 minutes","13 minutes","15 minutes"],2,"The first 3 minutes supply 60 litres; the remaining 120 litres take 10 minutes.","medium"],
+  ["NUET","Critical Thinking","Assumptions","A library extended opening hours and visitor numbers rose. The manager concludes the extra hours caused the increase. Which assumption is necessary?",["All visitors came during the new hours","No unrelated major change explains the increase","Visitor numbers will rise next year","Library staff prefer the schedule"],1,"Without excluding a competing explanation, the observed increase cannot establish the claimed causal link.","hard"],
   ['SAT', 'Math', 'Linear equations', 'Пример. Если 4x − 7 = 21, чему равен x?', ['5', '6', '7', '8'], 2, '4x = 28, значит x = 7.'],
   ['SAT', 'Math', 'Linear equations', 'Пример. Прямая проходит через точки (0, 3) и (2, 7). Каков её угловой коэффициент?', ['1', '2', '3', '4'], 1, '(7 − 3) / (2 − 0) = 2.'],
   ['SAT', 'Math', 'Percentages', 'Пример. Цена 80 увеличилась на 25%. Новая цена?', ['95', '100', '105', '120'], 1, '80 × 1,25 = 100.'],
@@ -238,8 +246,8 @@ async function seed(q: Queryable) {
   const B = { daily: await bank('daily'), practice: await bank('practice'), duel: await bank('duel'), vocabulary: await bank('vocabulary') };
   const versions: Record<string, { qid: string; vid: string; exam: string; section: string }[]> = { daily: [], practice: [], duel: [] };
   for (const kind of ['daily', 'practice', 'duel'] as const) {
-    for (const [exam, section, topic, stem, choices, correct, explanation] of QUESTIONS) {
-      const qu = await ins(q, 'questions', { bank_id: B[kind], exam, section, topic, is_demo: true, created_by: P.ops });
+    for (const [exam, section, topic, stem, choices, correct, explanation, difficulty] of QUESTIONS) {
+      const qu = await ins(q, 'questions', { bank_id: B[kind], exam, section, topic, difficulty: difficulty??'easy', is_demo: true, created_by: P.ops });
       const v = await ins(q, 'question_versions', { question_id: qu.id, version: 1, stem, choices, correct_index: correct, explanation, created_by: P.ops });
       versions[kind].push({ qid: qu.id, vid: v.id, exam, section });
     }
@@ -254,7 +262,7 @@ async function seed(q: Queryable) {
   }
   for (let i = 0; i < WORDS.length; i++) {
     const [word, pronunciation, part_of_speech, definition, example] = WORDS[i];
-    await ins(q, 'vocabulary_entries', { bank_id: B.vocabulary, word, pronunciation, part_of_speech, definition, example, publish_date: addDays(today, i - 2), is_demo: true });
+    await ins(q, 'vocabulary_entries', { bank_id: B.vocabulary, word, pronunciation, part_of_speech, definition, example,translation:['тщательный','двусмысленный','настойчивость','лаконичный','делать вывод','обосновывать','усердный','связный'][i], publish_date: addDays(today, i - 2), is_demo: true });
   }
 
   // a month of practice activity for the main personas
@@ -277,23 +285,15 @@ async function seed(q: Queryable) {
     }
   }
 
-  // finished duels with a rating ledger (global + Pod seasons)
-  const global = await ins(q, 'rating_seasons', { scope: 'global', title: 'Сезон 1', started_at: addDaysDate(now, -45) });
-  const podSeason = async (podId: string) => (await q.query(`select id from rating_seasons where pod_id=$1 and ended_at is null`, [podId]))[0].id as string;
+  // finished matches for personal history
   const duel = async (p1: string, p2: string, podId: string, daysAgo: number, result: 'player1' | 'player2' | 'draw', c1: number, c2: number) => {
     const when = addDaysDate(now, -daysAgo);
     const inv = await ins(q, 'duel_invitations', { challenger_id: P[p1], opponent_id: P[p2], exam: 'SAT', section: 'Math', status: 'accepted', created_at: when, expires_at: when, responded_at: when });
-    const m = await ins(q, 'duel_matches', {
+    await ins(q, 'duel_matches', {
       invitation_id: inv.id, exam: 'SAT', section: 'Math', player1_id: P[p1], player2_id: P[p2], status: 'finished', started_at: when,
       deadline_at: when, finished_at: when, p1_correct: c1, p2_correct: c2, p1_time_ms: 41000, p2_time_ms: 52000, result,
       winner_id: result === 'draw' ? null : result === 'player1' ? P[p1] : P[p2], p1_pod_ids: [podId], p2_pod_ids: [podId],
     });
-    const out = (who: 'player1' | 'player2') => (result === 'draw' ? 'draw' : result === who ? 'win' : 'loss');
-    for (const [key, o] of [[p1, out('player1')], [p2, out('player2')]] as const) {
-      const pts = o === 'win' ? 3 : o === 'draw' ? 1 : 0;
-      await ins(q, 'rating_ledger', { match_id: m.id, user_id: P[key], season_id: global.id, points: pts, outcome: o, created_at: when });
-      await ins(q, 'rating_ledger', { match_id: m.id, user_id: P[key], season_id: await podSeason(podId), pod_id: podId, points: pts, outcome: o, created_at: when });
-    }
   };
   await duel('student', 'daniyar', SAT1, 12, 'player1', 3, 1);
   await duel('daniyar', 'student', SAT1, 8, 'player1', 2, 1);

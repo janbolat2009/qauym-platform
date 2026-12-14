@@ -1,8 +1,7 @@
 import type { Database, Queryable } from '../db/client';
-import { assertCan, assertCanManagePod, EXAMS, type Actor } from '../authz';
+import { EXAMS, type Actor } from '../authz';
 import { AppError, conflict, forbidden, invalid, notFound } from '../errors';
-import { audit, notify, rateLimit } from '../platform';
-import { kzWeekStart, kzDayStart, addDays } from '@/lib/time';
+import { notify, rateLimit } from '../platform';
 
 export const DUEL = {
   questions: 3,
@@ -10,7 +9,6 @@ export const DUEL = {
   graceMs: 2000, // network allowance on top of the answer window
   matchMinutes: 10,
   invitationMinutes: 30,
-  points: { win: 3, draw: 1, loss: 0 },
 };
 
 export function decideOutcome(p1: { correct: number; timeMs: number }, p2: { correct: number; timeMs: number }): 'player1' | 'player2' | 'draw' {
@@ -30,6 +28,11 @@ export async function duelSections(q: Queryable) {
   );
 }
 
+async function assertPodmates(q: Queryable, first: string, second: string) {
+  const [row] = await q.query(`select 1 from pod_memberships a join pod_memberships b on a.pod_id=b.pod_id join pods p on p.id=a.pod_id where a.user_id=$1 and b.user_id=$2 and a.left_at is null and b.left_at is null and p.archived_at is null limit 1`, [first,second]);
+  if (!row) throw forbidden('Вызвать можно только участника своего Study Pod');
+}
+
 export async function invite(q: Queryable, a: Actor, opponentId: string, exam: string, section: string) {
   if (!EXAMS.includes(exam as never)) throw invalid('Выберите экзамен');
   if (opponentId === a.id) throw invalid('Нельзя вызвать самого себя');
@@ -38,6 +41,7 @@ export async function invite(q: Queryable, a: Actor, opponentId: string, exam: s
   const [opp] = await q.query(`select id, display_name, is_demo from profiles where id=$1 and onboarded_at is not null`, [opponentId]);
   if (!opp) throw notFound('Участник не найден');
   if (opp.is_demo !== a.isDemo) throw forbidden();
+  await assertPodmates(q,a.id,opponentId);
   const [{ n }] = await q.query(
     `select count(*)::int as n from questions qu join content_banks b on b.id = qu.bank_id
       where b.kind='duel' and qu.deleted_at is null and qu.exam=$1 and qu.section=$2`, [exam, section]);
@@ -83,6 +87,7 @@ export async function respond(q: Queryable, a: Actor, invitationId: string, acce
     await notify(q, [inv.challenger_id], { kind: 'duel_declined', title: `${a.displayName} отклонил(а) вызов`, link: '/app/duels' });
     return { matchId: undefined };
   }
+  await assertPodmates(q,inv.challenger_id,a.id);
   const qs = await q.query<{ id: string }>(
     `select qv.id from questions qu join content_banks b on b.id = qu.bank_id and b.kind = 'duel'
        join question_versions qv on qv.question_id = qu.id and qv.version = qu.current_version
@@ -187,23 +192,7 @@ export async function answerDuel(q: Queryable, a: Actor, matchId: string, idx: n
   await finalizeIfDue(q, matchId);
 }
 
-async function ensureSeason(q: Queryable, scope: 'global' | 'pod', podId: string | null) {
-  const [s] = await q.query(
-    `select id from rating_seasons where scope=$1 and ended_at is null and ($2::uuid is null or pod_id=$2)`, [scope, podId]);
-  if (s) return s.id as string;
-  if (scope === 'pod') {
-    const [p] = await q.query(`select 1 from pods where id=$1 and archived_at is null`, [podId]);
-    if (!p) return null;
-  }
-  const [n] = await q.query(
-    `insert into rating_seasons (scope, pod_id, title) values ($1,$2,'Сезон 1') returning id`, [scope, podId]);
-  return n.id as string;
-}
-
-/**
- * Finalises a match exactly once: when both players finished or the match deadline passed.
- * The status flip `active -> finished` is the single winner; the ledger has UNIQUE(match, user, season).
- */
+/** Завершает матч один раз; учебные баллы не меняются. */
 export async function finalizeIfDue(q: Queryable, matchId: string) {
   const [m] = await q.query(`select * from duel_matches where id=$1 for update`, [matchId]);
   if (!m || m.status !== 'active') return false;
@@ -236,30 +225,6 @@ export async function finalizeIfDue(q: Queryable, matchId: string) {
      p1.correct, p2.correct, p1.time_ms, p2.time_ms],
   );
   if (!flipped.length) return false;
-  const outcome = (who: 'player1' | 'player2') => (result === 'draw' ? 'draw' : result === who ? 'win' : 'loss');
-  const players: [string, 'win' | 'draw' | 'loss', string[]][] = [
-    [m.player1_id, outcome('player1'), m.p1_pod_ids ?? []],
-    [m.player2_id, outcome('player2'), m.p2_pod_ids ?? []],
-  ];
-  const globalSeason = await ensureSeason(q, 'global', null);
-  for (const [uid, out, pods] of players) {
-    const pts = DUEL.points[out];
-    await q.query(
-      `insert into rating_ledger (match_id, user_id, season_id, points, outcome) values ($1,$2,$3,$4,$5)
-       on conflict (match_id, user_id, season_id) do nothing`,
-      [matchId, uid, globalSeason, pts, out],
-    );
-    // Pod ratings: the Pods the player belonged to AT MATCH START (snapshot).
-    for (const podId of pods) {
-      const season = await ensureSeason(q, 'pod', podId);
-      if (!season) continue;
-      await q.query(
-        `insert into rating_ledger (match_id, user_id, season_id, pod_id, points, outcome) values ($1,$2,$3,$4,$5,$6)
-         on conflict (match_id, user_id, season_id) do nothing`,
-        [matchId, uid, season, podId, pts, out],
-      );
-    }
-  }
   return true;
 }
 
@@ -289,78 +254,4 @@ export async function sweepMatches(db: Database) {
   const due = await db.query<{ id: string }>(`select id from duel_matches where status='active' and deadline_at < now() limit 50`);
   for (const m of due) await db.tx((q) => finalizeIfDue(q, m.id));
   return due.length;
-}
-
-// ───────────── Leaderboards ─────────────
-export async function standings(q: Queryable, seasonId: string, limit = 100) {
-  return q.query<{ user_id: string; display_name: string; avatar_url: string | null; points: number; wins: number; draws: number; losses: number }>(
-    `select l.user_id, p.display_name, p.avatar_url, sum(l.points)::int as points,
-            count(*) filter (where outcome='win')::int as wins, count(*) filter (where outcome='draw')::int as draws,
-            count(*) filter (where outcome='loss')::int as losses
-       from rating_ledger l join profiles p on p.id = l.user_id
-      where l.season_id = $1 group by l.user_id, p.display_name, p.avatar_url
-      order by points desc, wins desc, p.display_name limit $2`,
-    [seasonId, limit],
-  );
-}
-
-export async function activeSeason(q: Queryable, scope: 'global' | 'pod', podId?: string) {
-  const [s] = await q.query(
-    `select * from rating_seasons where scope=$1 and ended_at is null and ($2::uuid is null or pod_id=$2)`, [scope, podId ?? null]);
-  return s ?? null;
-}
-
-/** Weekly podium: top-3 by global rating points earned during a Kazakhstan week (Mon–Sun). */
-export async function weeklyPodium(q: Queryable, weekStart = kzWeekStart()) {
-  return q.query(
-    `select l.user_id, p.display_name, p.avatar_url, sum(l.points)::int as points
-       from rating_ledger l join rating_seasons s on s.id = l.season_id and s.scope='global'
-       join profiles p on p.id = l.user_id
-      where l.created_at >= $1::timestamptz and l.created_at < $2::timestamptz
-      group by l.user_id, p.display_name, p.avatar_url having sum(l.points) > 0
-      order by points desc, p.display_name limit 3`,
-    [kzDayStart(weekStart).toISOString(), kzDayStart(addDays(weekStart, 7)).toISOString()],
-  );
-}
-
-export async function latestPublication(q: Queryable, scope: 'global' | 'pod', podId?: string) {
-  const [p] = await q.query(
-    `select lp.*, pr.display_name as publisher from leaderboard_publications lp left join profiles pr on pr.id = lp.published_by
-      where lp.scope=$1 and ($2::uuid is null or lp.pod_id=$2) order by lp.published_at desc limit 1`,
-    [scope, podId ?? null],
-  );
-  return p ?? null;
-}
-
-/** Mentor publishes their Pod; Operations publishes global or any Pod. */
-export async function publishLeaderboard(q: Queryable, a: Actor, scope: 'global' | 'pod', podId?: string) {
-  if (scope === 'global') assertCan(a, 'ops.ratings.manage');
-  else assertCanManagePod(a, podId!);
-  const season = await activeSeason(q, scope, podId);
-  if (!season) throw invalid('Нет активного сезона');
-  const rows = await standings(q, season.id, 50);
-  const snapshot = rows.map((r, i) => ({ rank: i + 1, name: r.display_name, avatarUrl: r.avatar_url, points: r.points, wins: r.wins, draws: r.draws, losses: r.losses, userId: r.user_id }));
-  await q.query(
-    `insert into leaderboard_publications (scope, pod_id, season_id, snapshot, published_by) values ($1,$2,$3,$4::jsonb,$5)`,
-    [scope, podId ?? null, season.id, JSON.stringify(snapshot), a.id],
-  );
-  await audit(q, a.id, 'leaderboard.publish', { type: scope, id: podId ?? 'global' }, { rows: snapshot.length });
-}
-
-/** Reset = close the season and open a new one. Match history and the ledger stay. */
-export async function resetRatings(q: Queryable, a: Actor, target: { scope: 'global' } | { scope: 'pod'; podId: string } | { scope: 'all_pods' }, confirm: string) {
-  assertCan(a, 'ops.ratings.manage');
-  if (confirm.trim().toUpperCase() !== 'СБРОС') throw invalid('Для подтверждения введите слово СБРОС');
-  const where = target.scope === 'global' ? `scope='global'` : target.scope === 'pod' ? `scope='pod' and pod_id=$1` : `scope='pod'`;
-  const closed = await q.query(
-    `update rating_seasons set ended_at = now() where ended_at is null and ${where} returning scope, pod_id, title`,
-    target.scope === 'pod' ? [target.podId] : [],
-  );
-  for (const s of closed) {
-    const num = Number(String(s.title).replace(/\D/g, '')) || 1;
-    await q.query(`insert into rating_seasons (scope, pod_id, title, started_by, reason) values ($1,$2,$3,$4,'Сброс рейтинга')`,
-      [s.scope, s.pod_id, `Сезон ${num + 1}`, a.id]);
-  }
-  await audit(q, a.id, 'ratings.reset', { type: target.scope, id: target.scope === 'pod' ? target.podId : target.scope }, { seasons: closed.length });
-  return closed.length;
 }

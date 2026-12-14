@@ -19,18 +19,20 @@ export interface PodSummary {
   archived: boolean;
 }
 
-export async function podsForActor(q: Queryable, a: Actor, opts: { all?: boolean } = {}): Promise<PodSummary[]> {
+export async function podsForActor(q: Queryable, a: Actor, opts: { all?: boolean; podId?: string } = {}): Promise<PodSummary[]> {
   const ids = [...new Set([...a.memberPodIds, ...a.mentorPodIds])];
-  if (!opts.all && ids.length === 0) return [];
+  const visibleIds = opts.podId ? (opts.all || ids.includes(opts.podId) ? [opts.podId] : []) : ids;
+  const unfiltered = opts.all && !opts.podId;
+  if (!unfiltered && !visibleIds.length) return [];
   const rows = await q.query(
     `select p.*, ma.mentor_id, mp.display_name as mentor_name, mp.avatar_url as mentor_avatar,
             (select count(*)::int from pod_memberships pm where pm.pod_id = p.id and pm.left_at is null) as member_count
        from pods p
        left join mentor_assignments ma on ma.pod_id = p.id and ma.ended_at is null
        left join profiles mp on mp.id = ma.mentor_id
-      where ${opts.all ? 'true' : 'p.id = any($1::uuid[])'}
+      where ${unfiltered ? 'true' : 'p.id = any($1::uuid[])'}
       order by p.archived_at nulls first, p.exam, p.number`,
-    opts.all ? [] : [ids],
+    unfiltered ? [] : [visibleIds],
   );
   return rows.map((r) => ({
     id: r.id,
@@ -47,8 +49,7 @@ export async function podsForActor(q: Queryable, a: Actor, opts: { all?: boolean
 
 export async function getPod(q: Queryable, a: Actor, podId: string) {
   assertCanViewPod(a, podId);
-  const all = await podsForActor(q, a, { all: true });
-  const p = all.find((x) => x.id === podId);
+  const [p] = await podsForActor(q, a, { all: true, podId });
   if (!p) throw notFound('Pod не найден');
   return p;
 }

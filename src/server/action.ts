@@ -23,6 +23,7 @@ export interface ActionCtx {
 
 interface ActOptions<T> {
   revalidate?: string | string[];
+  revalidatePages?: string | string[];
   success?: string | ((r: T) => string);
   redirectTo?: (r: T) => string | null;
   data?: (r: T) => Record<string, unknown>;
@@ -43,7 +44,8 @@ export async function act<T>(fn: (c: ActionCtx) => Promise<T>, opts: ActOptions<
     console.error('[action] unexpected error', e);
     return { ok: false, error: 'Что-то пошло не так. Попробуйте ещё раз — данные не потеряны.', at: Date.now() };
   }
-  for (const p of [opts.revalidate ?? []].flat()) revalidatePath(p, 'layout');
+  for (const p of new Set([opts.revalidate ?? []].flat())) revalidatePath(p, 'layout');
+  for (const p of new Set([opts.revalidatePages ?? []].flat())) revalidatePath(p);
   const to = opts.redirectTo?.(result);
   if (to) redirect(to);
   const message = typeof opts.success === 'function' ? opts.success(result) : opts.success;

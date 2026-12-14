@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Queryable } from '../db/client';
-import { assertCan, can, deptRole, type Actor, type DeptSlug, type OrgRole } from '../authz';
+import { assertCan,assertCanManagePod, can, deptRole, type Actor, type DeptSlug, type OrgRole } from '../authz';
 import { conflict, forbidden, invalid, notFound } from '../errors';
 import { audit, notify } from '../platform';
 import { parse, text } from '../validation';
@@ -178,14 +178,18 @@ const annSchema = z.object({
 });
 
 export async function publishAnnouncement(q: Queryable, a: Actor, input: z.input<typeof annSchema>) {
-  assertCan(a, 'content.announcements.publish');
   const d = parse(annSchema, input);
+  if(d.audience==='pod'&&d.podId&&!can(a,'content.announcements.publish'))assertCanManagePod(a,d.podId);
+  else assertCan(a, 'content.announcements.publish');
   if (d.audience === 'exam' && !d.exam) throw invalid('Выберите экзамен');
   if (d.audience === 'pod' && !d.podId) throw invalid('Выберите Pod');
   const [ann] = await q.query(
     `insert into announcements (title, body, audience, exam, pod_id, author_id) values ($1,$2,$3,$4,$5,$6) returning id`,
     [d.title, d.body, d.audience, d.audience === 'exam' ? d.exam : null, d.audience === 'pod' ? d.podId : null, a.id]);
   await audit(q, a.id, 'announcement.publish', { type: 'announcement', id: ann.id }, { audience: d.audience });
+  const recipients=await q.query<{id:string}>(`select p.id from profiles p where p.onboarded_at is not null and p.is_demo=$1 and
+      ($2='all' or ($2='exam' and $3=any(p.exam_tracks)) or ($2='pod' and exists(select 1 from pod_memberships m where m.user_id=p.id and m.pod_id=$4 and m.left_at is null)))`,[a.isDemo,d.audience,d.exam??null,d.podId||null]);
+  await notify(q,recipients.map(r=>r.id),{kind:'announcement',title:d.title,body:d.body,link:'/app',dedupeKey:'announcement:'+ann.id});
   return ann.id as string;
 }
 

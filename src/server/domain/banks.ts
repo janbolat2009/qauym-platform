@@ -10,8 +10,8 @@ export const BANK_KINDS: BankKind[] = ['daily', 'practice', 'duel', 'vocabulary'
 export const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 1000;
 
-const Q_COLUMNS = ['exam', 'section', 'topic', 'question', 'option_a', 'option_b', 'option_c', 'option_d', 'option_e', 'option_f', 'correct', 'explanation'] as const;
-const V_COLUMNS = ['word', 'pronunciation', 'part_of_speech', 'definition', 'example', 'publish_date'] as const;
+const Q_COLUMNS = ['exam', 'section', 'topic', 'question', 'option_a', 'option_b', 'option_c', 'option_d', 'option_e', 'option_f', 'correct', 'explanation', 'difficulty'] as const;
+const V_COLUMNS = ['word', 'pronunciation', 'part_of_speech', 'definition', 'example', 'publish_date', 'translation'] as const;
 export const columnsFor = (kind: BankKind) => (kind === 'vocabulary' ? V_COLUMNS : Q_COLUMNS) as readonly string[];
 
 export interface ImportRow {
@@ -43,6 +43,7 @@ export function validateQuestionRow(d: Record<string, string>): string[] {
   if (!EXAMS.includes(d.exam?.toUpperCase() as never)) e.push('exam: допустимо SAT, IELTS, AP, NUET');
   if (!d.section) e.push('section: обязательное поле');
   else if (d.section.length > 80) e.push('section: до 80 символов');
+  if(d.difficulty&&!['easy','medium','hard'].includes(d.difficulty))e.push('difficulty: easy, medium или hard');
   if ((d.topic ?? '').length > 80) e.push('topic: до 80 символов');
   if (!d.question) e.push('question: обязательное поле');
   else if (d.question.length > 4000) e.push('question: до 4000 символов');
@@ -68,6 +69,7 @@ export function validateVocabRow(d: Record<string, string>): string[] {
   if (!d.definition) e.push('definition: обязательное поле');
   else if (d.definition.length > 1000) e.push('definition: до 1000 символов');
   if ((d.pronunciation ?? '').length > 120) e.push('pronunciation: до 120 символов');
+  if ((d.translation ?? '').length > 1000) e.push('translation: до 1000 символов');
   if ((d.example ?? '').length > 1000) e.push('example: до 1000 символов');
   if (d.publish_date && !/^\d{4}-\d{2}-\d{2}$/.test(d.publish_date)) e.push('publish_date: формат ГГГГ-ММ-ДД');
   return e;
@@ -119,7 +121,7 @@ export async function parseWorkbook(buf: ArrayBuffer, kind: BankKind): Promise<I
   if (!ws) throw invalid('В файле нет листов');
   const header = (ws.getRow(1).values as unknown[]).slice(1).map((v) => String(v ?? '').trim().toLowerCase());
   const cols = columnsFor(kind);
-  const missing = cols.filter((c) => !header.includes(c) && !['topic', 'option_c', 'option_d', 'option_e', 'option_f', 'explanation', 'pronunciation', 'part_of_speech', 'example', 'publish_date'].includes(c));
+  const missing = cols.filter((c) => !header.includes(c) && !['topic','difficulty', 'option_c', 'option_d', 'option_e', 'option_f', 'explanation', 'pronunciation', 'part_of_speech', 'example', 'publish_date', 'translation'].includes(c));
   if (missing.length) throw invalid(`Нет обязательных колонок: ${missing.join(', ')}. Скачайте шаблон.`);
   if (ws.actualRowCount - 1 > MAX_IMPORT_ROWS) throw invalid(`Максимум ${MAX_IMPORT_ROWS} строк за одну загрузку`);
   const rows: ImportRow[] = [];
@@ -155,9 +157,9 @@ export async function templateWorkbook(kind: BankKind): Promise<Buffer> {
   ws.addRow([...columnsFor(kind)]);
   ws.getRow(1).font = { bold: true };
   if (kind === 'vocabulary') {
-    ws.addRow(['resilient', '/rɪˈzɪliənt/', 'adjective', 'Able to recover quickly from difficulties.', 'A resilient learner keeps going after a hard test.', '']);
+    ws.addRow(['resilient', '/rɪˈzɪliənt/', 'adjective', 'Able to recover quickly from difficulties.', 'A resilient learner keeps going after a hard test.', '', 'стойкий']);
   } else {
-    ws.addRow(['SAT', 'Math', 'Linear equations', 'If 3x + 5 = 20, what is x?', '3', '5', '15', '25', '', '', 'B', '3x = 15, so x = 5.']);
+    ws.addRow(['SAT', 'Math', 'Linear equations', 'If 3x + 5 = 20, what is x?', '3', '5', '15', '25', '', '', 'B', '3x = 15, so x = 5.', 'easy']);
   }
   const help = wb.addWorksheet('Инструкция');
   help.addRow(['Заполняйте строки начиная со второй на листе «Данные». Пример во второй строке можно заменить.']);
@@ -176,17 +178,17 @@ export async function exportBank(q: Queryable, a: Actor, kind: BankKind): Promis
   if (kind === 'vocabulary') {
     ws.addRow([...V_COLUMNS]);
     const rows = await q.query(`select * from vocabulary_entries where bank_id=$1 and deleted_at is null order by created_at`, [bank.id]);
-    for (const r of rows) ws.addRow([r.word, r.pronunciation, r.part_of_speech, r.definition, r.example, r.publish_date].map(safeCell));
+    for (const r of rows) ws.addRow([r.word, r.pronunciation, r.part_of_speech, r.definition, r.example, r.publish_date, r.translation].map(safeCell));
   } else {
     ws.addRow([...Q_COLUMNS, 'scheduled_dates']);
     const rows = await q.query(
-      `select qu.exam, qu.section, qu.topic, qv.stem, qv.choices, qv.correct_index, qv.explanation,
+      `select qu.exam, qu.section, qu.topic,qu.difficulty, qv.stem, qv.choices, qv.correct_index, qv.explanation,
               (select string_agg(s.publish_date::text, ', ' order by s.publish_date) from daily_question_schedule s where s.question_id = qu.id) as dates
          from questions qu join question_versions qv on qv.question_id=qu.id and qv.version=qu.current_version
         where qu.bank_id=$1 and qu.deleted_at is null order by qu.exam, qu.section, qu.created_at`, [bank.id]);
     for (const r of rows) {
       const ch: string[] = r.choices;
-      ws.addRow([r.exam, r.section, r.topic, r.stem, ...Array.from({ length: 6 }, (_, i) => ch[i] ?? ''), 'ABCDEF'[r.correct_index], r.explanation, r.dates].map(safeCell));
+      ws.addRow([r.exam, r.section, r.topic, r.stem, ...Array.from({ length: 6 }, (_, i) => ch[i] ?? ''), 'ABCDEF'[r.correct_index], r.explanation,r.difficulty,r.dates].map(safeCell));
     }
   }
   ws.getRow(1).font = { bold: true };
@@ -238,8 +240,8 @@ export async function updateBatchRow(q: Queryable, a: Actor, batchId: string, ro
 async function insertQuestion(q: Queryable, bankId: string, d: Record<string, string>, actorId: string, batchId: string | null) {
   const choices = ['option_a', 'option_b', 'option_c', 'option_d', 'option_e', 'option_f'].map((k) => d[k] ?? '').filter(Boolean);
   const [qu] = await q.query(
-    `insert into questions (bank_id, exam, section, topic, import_batch_id, created_by) values ($1,$2,$3,$4,$5,$6) returning id`,
-    [bankId, d.exam.toUpperCase(), d.section, d.topic ?? '', batchId, actorId]);
+    `insert into questions (bank_id, exam, section, topic, import_batch_id, created_by,difficulty) values ($1,$2,$3,$4,$5,$6,$7) returning id`,
+    [bankId, d.exam.toUpperCase(), d.section, d.topic ?? '', batchId, actorId,d.difficulty||null]);
   await q.query(
     `insert into question_versions (question_id, version, stem, choices, correct_index, explanation, created_by) values ($1,1,$2,$3::jsonb,$4,$5,$6)`,
     [qu.id, d.question, JSON.stringify(choices), 'ABCDEF'.indexOf(d.correct.toUpperCase()), d.explanation || null, actorId]);
@@ -261,9 +263,9 @@ export async function commitBatch(q: Queryable, a: Actor, batchId: string) {
         if (taken) throw conflict(`Строка ${r.row}: на ${r.data.publish_date} уже запланировано слово`);
       }
       await q.query(
-        `insert into vocabulary_entries (bank_id, word, pronunciation, part_of_speech, definition, example, publish_date, import_batch_id)
-         values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-        [b.bank_id, r.data.word, r.data.pronunciation || null, r.data.part_of_speech || null, r.data.definition, r.data.example || null, r.data.publish_date || null, batchId]);
+        `insert into vocabulary_entries (bank_id, word, pronunciation, part_of_speech, definition, example, publish_date, import_batch_id, translation)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [b.bank_id, r.data.word, r.data.pronunciation || null, r.data.part_of_speech || null, r.data.definition, r.data.example || null, r.data.publish_date || null, batchId, r.data.translation || null]);
     } else {
       await insertQuestion(q, b.bank_id, r.data, a.id, batchId);
     }
@@ -312,7 +314,7 @@ export async function listEntries(q: Queryable, a: Actor, kind: BankKind, f: { e
         order by publish_date nulls last, created_at desc limit 50 offset $3`, [bank.id, term, offset]);
   }
   return q.query(
-    `select qu.id, qu.exam, qu.section, qu.topic, qu.current_version, qu.is_demo, qv.stem, qv.choices, qv.correct_index, qv.explanation,
+    `select qu.id, qu.exam, qu.section, qu.topic,qu.difficulty, qu.current_version, qu.is_demo, qv.stem, qv.choices, qv.correct_index, qv.explanation,
             (select count(*)::int from attempts at join question_versions v2 on v2.id = at.question_version_id where v2.question_id = qu.id) as attempts
        from questions qu join question_versions qv on qv.question_id=qu.id and qv.version=qu.current_version
       where qu.bank_id=$1 and qu.deleted_at is null and ($2::text is null or qu.exam=$2) and ($3 = '' or qv.stem ilike '%'||$3||'%')
@@ -339,7 +341,7 @@ export async function editQuestion(q: Queryable, a: Actor, questionId: string, d
   await q.query(
     `insert into question_versions (question_id, version, stem, choices, correct_index, explanation, created_by) values ($1,$2,$3,$4::jsonb,$5,$6,$7)`,
     [questionId, next, d.question, JSON.stringify(choices), 'ABCDEF'.indexOf(d.correct.toUpperCase()), d.explanation || null, a.id]);
-  await q.query(`update questions set current_version=$2, section=$3, topic=$4 where id=$1`, [questionId, next, d.section || qu.section, d.topic ?? qu.topic]);
+  await q.query(`update questions set current_version=$2, section=$3, topic=$4,difficulty=$5 where id=$1`, [questionId, next, d.section || qu.section, d.topic ?? qu.topic,d.difficulty||null]);
   // future question-of-the-day slots follow the new text
   await q.query(
     `update daily_question_schedule set question_version_id = (select id from question_versions where question_id=$1 and version=$2)
@@ -368,8 +370,8 @@ export async function addVocab(q: Queryable, a: Actor, d: Record<string, string>
     if (taken) throw conflict('На эту дату уже запланировано слово');
   }
   await q.query(
-    `insert into vocabulary_entries (bank_id, word, pronunciation, part_of_speech, definition, example, publish_date) values ($1,$2,$3,$4,$5,$6,$7)`,
-    [bank.id, d.word, d.pronunciation || null, d.part_of_speech || null, d.definition, d.example || null, d.publish_date || null]);
+    `insert into vocabulary_entries (bank_id, word, pronunciation, part_of_speech, definition, example, publish_date, translation) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [bank.id, d.word, d.pronunciation || null, d.part_of_speech || null, d.definition, d.example || null, d.publish_date || null, d.translation || null]);
 }
 
 export async function deleteEntry(q: Queryable, a: Actor, kind: BankKind, id: string) {

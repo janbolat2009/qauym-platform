@@ -7,7 +7,7 @@ import { calendarItems, KIND_LABELS, type CalendarItem, type EventKind } from '@
 import { podsForActor } from '@/server/domain/pods';
 import { LinkTabs } from '@/components/client';
 import { EmptyState, PageHeader } from '@/components/ui';
-import { addDays, formatDayKey, formatTime, kzDayKey, kzDayStart, kzWeekStart, KZ_TZ_LABEL, monthTitle, weekdayShort } from '@/lib/time';
+import { addDays, formatDayKey, formatTime, kzDayKey, kzDayStart, kzWeekStart, monthTitle, weekdayShort } from '@/lib/time';
 
 export const metadata: Metadata = { title: 'Календарь' };
 export const dynamic = 'force-dynamic';
@@ -20,6 +20,8 @@ const KIND_STYLE: Record<EventKind, string> = {
   deadline: 'bg-warning-soft text-warning',
   duel: 'bg-info-soft text-info',
   general: 'bg-mist text-forest-deep',
+  personal: 'bg-mist-soft text-forest',
+  reminder: 'bg-info-soft text-info',
 };
 const WEEK_HEAD = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
@@ -73,7 +75,7 @@ export default async function CalendarPage({ searchParams }: PageProps<'/app/cal
 
   return (
     <>
-      <PageHeader title="Календарь" description={`Встречи Pod, вебинары и ваши дедлайны. Время — ${KZ_TZ_LABEL}.`} />
+      <PageHeader title="Календарь" description="Встречи, сроки и личные события." actions={<Link className="btn btn-primary" href="/app/calendar/personal">Создать событие</Link>} />
       <LinkTabs param="view" layoutId="cal-view" tabs={[
         { value: 'month', label: 'Месяц', href: href({ view: 'month' }) },
         { value: 'week', label: 'Неделя', href: href({ view: 'week' }) },
@@ -88,7 +90,7 @@ export default async function CalendarPage({ searchParams }: PageProps<'/app/cal
         </div>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Фильтры">
           <Link href={href({ kind: undefined })} className="chip" aria-current={!kind ? 'true' : undefined}>Все</Link>
-          {(['pod_meeting', 'webinar', 'deadline', 'general'] as EventKind[]).map((k) => (
+          {(['pod_meeting', 'webinar', 'deadline', 'general', 'personal', 'reminder'] as EventKind[]).map((k) => (
             <Link key={k} href={href({ kind: k })} className="chip" aria-current={kind === k ? 'true' : undefined}>{KIND_LABELS[k]}</Link>
           ))}
           {pods.length > 1 ? pods.map((p) => (
@@ -101,7 +103,7 @@ export default async function CalendarPage({ searchParams }: PageProps<'/app/cal
         <>
           <div className="card hidden overflow-hidden md:block">
             <div className="grid grid-cols-7 border-b border-line bg-mist-soft/50">
-              {WEEK_HEAD.map((d) => <div key={d} className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-subtle">{d}</div>)}
+              {WEEK_HEAD.map((d,i) => <div key={d} className={clsx('px-3 py-2 text-sm font-semibold',i>=5?'bg-mist text-forest':'text-subtle')}>{d}</div>)}
             </div>
             <div className="grid grid-cols-7">
               {days.map((d) => {

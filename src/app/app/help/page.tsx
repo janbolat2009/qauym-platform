@@ -104,7 +104,7 @@ export default async function HelpPage({ searchParams }: PageProps<'/app/help'>)
             <p className="mt-1 text-sm text-muted">Отзыв конфиденциален: его видит только команда Operations. Ментор его не видит.</p>
             {pods.filter((p) => p.myRole === 'member').length ? (
               <ActionForm action={feedbackAction} resetOnSuccess className="mt-4 grid gap-4">
-                <SelectField label="Pod" name="podId" required options={pods.filter((p) => p.myRole === 'member').map((p) => ({ value: p.id, label: p.name }))} />
+                <SelectField label="Pod" name="podId" defaultValue={pre.pod} required options={pods.filter((p) => p.myRole === 'member').map((p) => ({ value: p.id, label: p.name }))} />
                 <fieldset>
                   <legend className="label">Оценка (необязательно)</legend>
                   <div className="mt-1 flex flex-wrap gap-2">

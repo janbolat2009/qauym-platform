@@ -14,18 +14,23 @@ export type LoginOutcome = { token: string; next: '/app' | '/onboarding' | '/joi
  * apply the explicit bootstrap config and check guild membership server-side.
  * A provider error never grants access: the session starts with membership "error".
  */
-export async function completeDiscordLogin(code: string): Promise<LoginOutcome> {
+export async function completeDiscordLogin(code: string,linkUserId?:string): Promise<LoginOutcome> {
   const tokens = await exchangeCode(code);
   const user = await fetchDiscordUser(tokens.accessToken);
   const membership = await checkGuildMembership(user.id, env.discord.botToken ? undefined : tokens.accessToken);
   const db = await getDb();
   return db.tx(async (q) => {
-    const [p] = await q.query(
-      `insert into profiles (discord_id, display_name, avatar_url) values ($1, $2, $3)
-       on conflict (discord_id) do update set avatar_url = excluded.avatar_url
-       returning id, onboarded_at, is_demo`,
-      [user.id, (user.global_name || user.username).slice(0, 80), avatarUrl(user)],
-    );
+    const email=user.verified?user.email??null:null;
+    const [existing]=await q.query('select * from profiles where discord_id=$1 or lower(email)=lower($2) order by (discord_id=$1) desc nulls last limit 1',[user.id,email]);
+    if(existing&&(existing.discord_id!==user.id&&existing.id!==linkUserId||linkUserId&&existing.id!==linkUserId))throw new AppError('CONFLICT','Привяжите Discord в настройках существующего профиля');
+    let p=existing;
+    if(linkUserId){
+      const [linked]=await q.query('select * from profiles where id=$1 for update',[linkUserId]);
+      if(!linked||linked.is_demo||(linked.discord_id&&linked.discord_id!==user.id))throw new AppError('FORBIDDEN','Нельзя привязать этот аккаунт');
+      [p]=await q.query('update profiles set discord_id=$2,email=coalesce(email,$3) where id=$1 returning *',[linkUserId,user.id,email]);
+    }else if(!p){
+      [p]=await q.query('insert into profiles(discord_id,display_name,avatar_url,email) values($1,$2,$3,$4) returning *',[user.id,(user.global_name||user.username).slice(0,80),avatarUrl(user),email]);
+    }else if(!p.email&&email) await q.query('update profiles set email=$2 where id=$1',[p.id,email]);
     if (p.is_demo) throw new AppError('FORBIDDEN', 'Этот профиль недоступен');
     await q.query(
       `insert into discord_tokens (user_id, access_token_enc, refresh_token_enc, expires_at, scope) values ($1,$2,$3,$4::timestamptz,$5)
@@ -33,7 +38,7 @@ export async function completeDiscordLogin(code: string): Promise<LoginOutcome> 
          expires_at=excluded.expires_at, scope=excluded.scope, updated_at=now()`,
       [p.id, encryptSecret(tokens.accessToken), encryptSecret(tokens.refreshToken), tokens.expiresAt.toISOString(), tokens.scope],
     );
-    await applyBootstrap(q, p.id, user.id);
+    if(membership==='member') await applyBootstrap(q, p.id, user.id);
     const m = membership === 'member' ? 'member' : membership === 'not_member' ? 'not_member' : 'error';
     const token = await createSession(q, p.id, { membership: m });
     await audit(q, p.id, 'auth.login', { type: 'profile', id: p.id }, { membership: m });

@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: 'Банк · Operations' };
 export const dynamic = 'force-dynamic';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
-const LONG = new Set(['question', 'explanation', 'definition', 'example']);
+const LONG = new Set(['question', 'explanation', 'definition', 'example','translation']);
 const BATCH_STATUS: Record<string, string> = { preview: 'Предпросмотр', committed: 'Импортирован', discarded: 'Отменён', deleted: 'Удалён' };
 
 function EntryFields({ kind, values = {} }: { kind: BankKind; values?: Record<string, string> }) {
@@ -205,7 +205,7 @@ export default async function BankPage({ params, searchParams }: PageProps<'/app
               <li key={e.id} className="card card-pad flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="font-display text-lg font-bold">{e.word} {e.pronunciation ? <span className="font-sans text-sm font-normal text-subtle">{e.pronunciation}</span> : null}</p>
-                  <p className="text-sm">{e.definition}</p>
+                  <p className="text-sm">{e.definition}</p>{e.translation?<p className="text-sm">{e.translation}</p>:null}
                   <p className="mt-1 text-xs text-subtle">{e.publish_date ? `Слово дня ${formatDate(e.publish_date)}` : 'Без даты публикации'}</p>
                 </div>
                 <ActionForm action={deleteEntryAction.bind(null, kind, e.id)}><ConfirmSubmit className="btn btn-ghost btn-sm" confirmLabel="Удалить">Удалить</ConfirmSubmit></ActionForm>
@@ -221,7 +221,7 @@ export default async function BankPage({ params, searchParams }: PageProps<'/app
                   <Dialog trigger="Изменить" triggerClassName="btn btn-secondary btn-sm" title="Изменить вопрос" description="Сохранится новая версия. Ответы на прежнюю версию не меняются." wide>
                     <ActionForm action={editQuestionAction.bind(null, kind, e.id)} className="grid gap-4">
                       <EntryFields kind={kind} values={{
-                        exam: e.exam, section: e.section, topic: e.topic ?? '', question: e.stem, explanation: e.explanation ?? '', correct: LETTERS[e.correct_index],
+                        exam: e.exam, section: e.section, topic: e.topic ?? '', difficulty:e.difficulty??'', question: e.stem, explanation: e.explanation ?? '', correct: LETTERS[e.correct_index],
                         ...Object.fromEntries(LETTERS.map((l, i) => [`option_${l.toLowerCase()}`, (e.choices as string[])[i] ?? ''])),
                       }} />
                       <SubmitButton>Сохранить новую версию</SubmitButton>

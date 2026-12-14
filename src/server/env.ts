@@ -19,6 +19,7 @@ export const env = {
     botToken: process.env.DISCORD_BOT_TOKEN || '',
   },
   inviteUrl: process.env.NEXT_PUBLIC_DISCORD_INVITE_URL || '',
+  google: {clientId:process.env.GOOGLE_CLIENT_ID||'',clientSecret:process.env.GOOGLE_CLIENT_SECRET||''},
   bootstrapCeoDiscordIds: list(process.env.BOOTSTRAP_CEO_DISCORD_IDS),
   bootstrapTechAdminDiscordIds: list(process.env.BOOTSTRAP_TECH_ADMIN_DISCORD_IDS),
   /** Membership cache. After this the server re-checks Discord on the next request. */
@@ -26,6 +27,8 @@ export const env = {
   /** If Discord is unreachable during a re-check, access continues this long after the last confirmation. */
   membershipGraceMs: 60 * 60_000,
 };
+
+export const googleConfigured=()=>Boolean(env.google.clientId&&env.google.clientSecret&&env.sessionSecret.length>=32);
 
 export function discordConfigured(): boolean {
   const d = env.discord;

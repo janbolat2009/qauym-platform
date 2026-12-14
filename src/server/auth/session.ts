@@ -17,13 +17,13 @@ export const hashToken = (t: string) => createHash('sha256').update(t).digest('h
 export async function createSession(
   q: Queryable,
   userId: string,
-  opts: { isDemo?: boolean; membership: 'member' | 'not_member' | 'error' },
+  opts: { isDemo?: boolean; membership: 'member' | 'not_member' | 'error'; provider?:'discord'|'google' },
 ): Promise<string> {
   const token = randomBytes(32).toString('base64url');
   await q.query(
-    `insert into sessions (id, user_id, expires_at, membership_status, membership_checked_at, membership_confirmed_at, is_demo)
-     values ($1, $2, now() + make_interval(days => $3), $4, now(), case when $4 = 'member' then now() end, $5)`,
-    [hashToken(token), userId, SESSION_DAYS, opts.membership, Boolean(opts.isDemo)],
+    `insert into sessions (id, user_id, expires_at, membership_status, membership_checked_at, membership_confirmed_at, is_demo,auth_provider)
+     values ($1, $2, now() + make_interval(days => $3), $4, now(), case when $4 = 'member' then now() end, $5,$6)`,
+    [hashToken(token), userId, SESSION_DAYS, opts.membership, Boolean(opts.isDemo),opts.provider??'discord'],
   );
   return token;
 }
@@ -101,7 +101,7 @@ async function readSession(force: boolean): Promise<SessionState> {
   if (!token) return { status: 'anonymous' };
   const db = await getDb();
   const [s] = await db.query(
-    `select s.*, p.discord_id, p.is_demo as profile_demo from sessions s join profiles p on p.id = s.user_id
+    `select s.*, p.discord_id,p.google_sub, p.is_demo as profile_demo from sessions s join profiles p on p.id = s.user_id
       where s.id = $1 and s.expires_at > now()`,
     [hashToken(token)],
   );
@@ -111,6 +111,8 @@ async function readSession(force: boolean): Promise<SessionState> {
     if (!env.demoMode) return { status: 'anonymous' };
     return { status: 'ok', userId: s.user_id, sessionId: s.id, stale: false };
   }
+  if(s.auth_provider==='google') return s.google_sub?{status:'ok',userId:s.user_id,sessionId:s.id,stale:false}:{status:'anonymous'};
+  if(!s.discord_id)return {status:'anonymous'};
   const m = await revalidateMembership(db, s, force);
   if (m.status === 'member') return { status: 'ok', userId: s.user_id, sessionId: s.id, stale: m.stale };
   if (m.status === 'not_member') return { status: 'not_member', userId: s.user_id, sessionId: s.id };

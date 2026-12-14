@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { League_Spartan, Montserrat } from "next/font/google";
 import "./globals.css";
+import { cookies } from 'next/headers';
 
 const spartan = League_Spartan({
   variable: "--font-spartan",
@@ -22,16 +23,16 @@ const appUrl = process.env.APP_URL || "http://localhost:3000";
 
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),
-  title: { default: "QAUYM — Study Pods для SAT, IELTS, AP и NUET", template: "%s · QAUYM" },
+  title: { default: "QAUYM — Study Pod", template: "%s · QAUYM" },
   description:
-    "QAUYM — образовательное сообщество: подготовка к SAT, IELTS, AP и NUET в Study Pods с ментором, недельными планами, практикой и дуэлями.",
+    "QAUYM — совместная подготовка к экзаменам в Study Pod с поддержкой ментора.",
   applicationName: "QAUYM",
   openGraph: {
     type: "website",
     locale: "ru_KZ",
     siteName: "QAUYM",
     title: "QAUYM — Большие цели. Сильное окружение.",
-    description: "Подготовка к SAT, IELTS, AP и NUET вместе с Pod и ментором.",
+    description: "Подготовка к экзаменам вместе с Pod и ментором.",
   },
   twitter: { card: "summary_large_image" },
 };
@@ -43,9 +44,10 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const language=(await cookies()).get('kaum_language')?.value;
   return (
-    <html lang="ru" className={`${spartan.variable} ${montserrat.variable} h-full`}>
+    <html lang={language==='en'?'en':language==='kz'?'kk':'ru'} className={`${spartan.variable} ${montserrat.variable} h-full`}>
       <body className="min-h-full">{children}</body>
     </html>
   );

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { ArrowRight, ClipboardList, LineChart, PlayCircle, Sparkles, Swords, Trophy } from 'lucide-react';
+import { ArrowRight, ClipboardList, LineChart, PlayCircle, Sparkles } from 'lucide-react';
 import { pageCtx } from '@/server/page';
 import { practiceUsage, PRACTICE_DAILY_LIMIT } from '@/server/domain/practice';
 import { myAssignments } from '@/server/domain/assignments';
@@ -17,8 +17,6 @@ export default async function PreparePage() {
     { href: '/app/practice', icon: Sparkles, title: 'Практика', text: `Вопрос дня и случайные вопросы · осталось ${usage.remaining}/${PRACTICE_DAILY_LIMIT}` },
     { href: '/app/assignments', icon: ClipboardList, title: 'Задания', text: open ? `Открытых: ${open}` : 'Открытых заданий нет' },
     { href: '/app/lessons', icon: PlayCircle, title: 'Уроки', text: 'Видео, записи встреч и вебинары' },
-    { href: '/app/duels', icon: Swords, title: 'Дуэли', text: '3 вопроса на скорость с другом' },
-    { href: '/app/leaderboard', icon: Trophy, title: 'Лидерборд', text: 'Общий рейтинг и рейтинг Pod' },
     { href: '/app/progress', icon: LineChart, title: 'Прогресс', text: '7, 10, 30 дней или месяц' },
   ];
   return (
