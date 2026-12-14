@@ -8,6 +8,10 @@ import { AvatarUpload } from '@/components/avatar-upload';
 import { EXAMS, ORG_ROLE_LABELS } from '@/server/authz';
 import { ActionForm, SubmitButton } from '@/components/forms';
 import { Avatar, Badge, Card, Checkbox, PageHeader } from '@/components/ui';
+import { telegramEnabled } from '@/server/integrations/telegram/config';
+import { telegramLinkState } from '@/server/integrations/telegram/link';
+import { TelegramLinkForm } from '@/components/telegram-link';
+import { confirmTelegramLinkAction, unlinkTelegramAction } from '@/app/actions/telegram';
 
 export const metadata: Metadata = { title: 'Настройки' };
 export const dynamic = 'force-dynamic';
@@ -16,6 +20,7 @@ export default async function SettingsPage() {
   const { actor, db } = await pageCtx();
   const [p] = await db.query(`select display_name, avatar_url, exam_tracks, goal, notify_inapp, notify_reminders, discord_id,google_sub,email,notify_meetings,notify_deadlines,notify_assignments,notify_announcements,notify_daily from profiles where id=$1`, [actor.id]);
   const lang=(await cookies()).get('kaum_language')?.value??'ru';
+  const telegram = !actor.isDemo && telegramEnabled() ? await telegramLinkState(db, actor) : null;
   return (
     <div className="mx-auto max-w-2xl">
       <PageHeader title="Настройки профиля" />
@@ -42,6 +47,23 @@ export default async function SettingsPage() {
           <div className="mt-3 flex items-center justify-between"><span>Discord · {p.discord_id?'подключён':'не подключён'}</span>{p.discord_id&&p.google_sub?<ActionForm action={unlinkAccountAction.bind(null,'discord')}><SubmitButton className="btn btn-secondary">Отвязать</SubmitButton></ActionForm>:!p.discord_id&&discordConfigured()?<Link className="btn btn-secondary" href="/api/auth/discord/start?link=1">Подключить</Link>:null}</div>
         </>}
       </Card>
+      {telegram && <Card className="mb-5">
+        <h2 className="text-lg">Telegram</h2>
+        <p className="mt-1 text-sm text-muted">Connect your personal Telegram chat for Study Pod meetings and recording notifications.</p>
+        <div className="mt-3">
+          {telegram.active ? <ActionForm action={unlinkTelegramAction} className="flex flex-wrap items-center gap-3">
+            <span>Connected{telegram.active.telegram_username ? ' · @' + telegram.active.telegram_username : ' · ID ' + telegram.active.telegram_user_id}</span>
+            <SubmitButton className="btn btn-secondary">Disconnect</SubmitButton>
+          </ActionForm> : <>
+            {telegram.pending && <ActionForm action={confirmTelegramLinkAction} className="mb-3 rounded-xl border border-line p-3">
+              <input type="hidden" name="id" value={telegram.pending.id}/>
+              <p className="mb-2 text-sm">Confirm only if this is your Telegram account: {telegram.pending.pending_username ? '@' + telegram.pending.pending_username + ' · ' : ''}ID {telegram.pending.pending_user_id}.</p>
+              <SubmitButton>Confirm connection</SubmitButton>
+            </ActionForm>}
+            <TelegramLinkForm/>
+          </>}
+        </div>
+      </Card>}
       <Card>
         <ActionForm action={settingsAction} className="grid gap-6">
           <div className="field">

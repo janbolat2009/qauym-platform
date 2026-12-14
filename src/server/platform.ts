@@ -1,5 +1,6 @@
 import type { Database, Queryable } from './db/client';
 import { AppError } from './errors';
+import { enqueueTelegramNotification } from './integrations/telegram/queue';
 
 // ───────────── Audit log ─────────────
 export async function audit(
@@ -40,6 +41,7 @@ export async function notify(q: Queryable, userIds: string[], n: NotificationInp
        on conflict (dedupe_key) do nothing`,
       [uid, n.kind, n.title, n.body ?? '', n.link ?? null, n.dedupeKey ? `${n.dedupeKey}:${uid}` : null],
     );
+    await enqueueTelegramNotification(q, uid, n);
   }
 }
 

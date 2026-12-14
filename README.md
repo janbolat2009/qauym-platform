@@ -60,3 +60,15 @@ src/components/       UI-компоненты
 src/lib/              время (Asia/Almaty, UTC+5), утилиты
 tests/                Vitest
 ```
+
+## Telegram integration (production MVP)
+
+- The web application hosts the Telegram HTTPS webhook at `/api/integrations/telegram/webhook`; no separate repository or bot service is required for this MVP.
+- Enable `TELEGRAM_INTEGRATION_ENABLED=true` only on the real Railway production service. Use the existing server-side `TELEGRAM_BOT_API` token, the private `DATABASE_URL`, the public HTTPS `APP_URL`, and a strong `SESSION_SECRET`.
+- The integration is disabled when `DEMO_MODE=true`, outside production Node, or without the required configuration. Demo profiles cannot create or confirm connections or receive notifications.
+- `npm run db:prepare` applies migration 0012 before deployment. The server registers the webhook after starting; it refuses to overwrite a different webhook already registered on the same bot token.
+- Real users connect via Settings → Telegram, start the bot with a one-time link, and confirm the identified Telegram account on the website.
+- Commands: /start, /next, /meetings, /lessons, /settings, /help. Mentors and Operations can follow the management commands to their existing meeting tools.
+- Google API credentials are not required. Mentors add valid meeting links manually on the site. Automatic Google Meet creation and recording import remain unimplemented.
+- A production-only 30-second server task processes due reminders and the durable Telegram delivery queue. It sends website links that require access checks, never public recording files or fabricated meeting URLs.
+
