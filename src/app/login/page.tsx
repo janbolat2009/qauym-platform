@@ -70,7 +70,7 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
           <p className="mb-4 mt-1 text-sm text-muted">
             Посмотрите платформу глазами разных ролей. Все люди и записи синтетические; демо-аккаунты не имеют доступа к реальным данным и ролям.
           </p>
-          <DemoForm personas={DEMO_PERSONAS.map((p) => ({ key: p.key, name: p.name, blurb: p.blurb }))} />
+          <DemoForm personas={DEMO_PERSONAS.map((p) => ({ key: p.key, name: p.label, blurb: p.blurb }))} />
         </section>
       ) : null}
     </AuthFrame>

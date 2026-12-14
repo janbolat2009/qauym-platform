@@ -112,6 +112,12 @@ export async function addMemberAction(podId: string, _p: Prev, fd: FormData) {
   return act(({ q, actor }) => addMember(q, actor, podId, str(fd, 'userId'), str(fd, 'reason')), { success: 'Участник добавлен', revalidate: `/app/ops/pods/${podId}` });
 }
 
+export async function assignParticipantAction(userId: string, _p: Prev, fd: FormData) {
+  return act(({q,actor}) => addMember(q, actor, str(fd, 'podId'), userId, str(fd, 'reason')), {
+    success: 'Участник добавлен в Pod', revalidate: ['/app/ops/people','/app/ops/pods','/app/ops'],
+  });
+}
+
 export async function removeMemberAction(podId: string, userId: string, _p: Prev, fd: FormData) {
   return act(({ q, actor }) => removeMember(q, actor, podId, userId, str(fd, 'reason') || 'Исключён Operations'), { success: 'Участник выведен из Pod', revalidate: `/app/ops/pods/${podId}` });
 }

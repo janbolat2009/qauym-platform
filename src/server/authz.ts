@@ -2,6 +2,7 @@ import type { Queryable } from './db/client';
 import { forbidden } from './errors';
 
 export type OrgRole = 'ceo' | 'chief_of_staff' | 'operations_admin' | 'support_agent' | 'technical_admin';
+export type PlatformRole = 'admin' | 'support_agent' | 'mentor' | 'participant';
 export type DeptSlug = 'media' | 'hr' | 'events' | 'mentorship' | 'program_operations';
 export type Exam = 'SAT' | 'IELTS' | 'AP' | 'NUET';
 export const EXAMS: Exam[] = ['SAT', 'IELTS', 'AP', 'NUET'];
@@ -22,8 +23,8 @@ export interface Actor {
 export const ORG_ROLE_LABELS: Record<OrgRole, string> = {
   ceo: 'CEO',
   chief_of_staff: 'Chief of Staff',
-  operations_admin: 'Operations admin',
-  support_agent: 'Support agent',
+  operations_admin: 'Admin',
+  support_agent: 'Support Agent',
   technical_admin: 'Technical admin',
 };
 
@@ -33,6 +34,9 @@ export const ORG_ROLE_LABELS: Record<OrgRole, string> = {
  */
 export type Capability =
   | 'ops.pods.manage'
+  | 'ops.pods.view'
+  | 'ops.pods.members.manage'
+  | 'ops.feedback.archive'
   | 'ops.academic.view_all'
   | 'ops.banks.manage'
   | 'ops.reports.manage'
@@ -51,28 +55,32 @@ export type Capability =
   | 'admin.audit.read'
   | 'admin.integrations';
 
-const ROLE_CAPS: Record<OrgRole, Capability[]> = {
-  operations_admin: [
-    'ops.pods.manage', 'ops.academic.view_all', 'ops.banks.manage', 'ops.reports.manage',
+const ADMIN_CAPS: Capability[] = [
+    'ops.pods.manage', 'ops.pods.view', 'ops.pods.members.manage', 'ops.academic.view_all', 'ops.banks.manage', 'ops.reports.manage',
     'ops.feedback.read', 'ops.ratings.manage', 'ops.participant_stats', 'content.announcements.publish',
-    'content.lessons.publish_all', 'events.general.manage', 'support.queue.operations',
-  ],
-  ceo: ['org.overview', 'org.tasks.cross_department', 'org.roles.assign', 'admin.audit.read'],
-  chief_of_staff: ['org.overview', 'org.tasks.cross_department'],
-  support_agent: ['support.queue.operations', 'support.queue.technical'],
-  technical_admin: ['support.queue.technical', 'admin.audit.read', 'admin.integrations', 'org.roles.assign_technical'],
-};
+    'content.lessons.publish_all', 'events.general.manage', 'support.queue.operations', 'support.queue.technical',
+    'ops.feedback.archive', 'org.overview', 'org.tasks.cross_department', 'org.roles.assign',
+    'org.roles.assign_technical', 'admin.audit.read', 'admin.integrations',
+];
+const SUPPORT_CAPS: Capability[] = [
+  'ops.pods.view', 'ops.pods.members.manage', 'ops.academic.view_all', 'ops.participant_stats',
+  'ops.reports.manage', 'ops.feedback.read', 'support.queue.operations', 'support.queue.technical',
+];
 
-const DEPT_CAPS: Partial<Record<DeptSlug, Capability[]>> = {
-  media: ['content.announcements.publish', 'content.lessons.publish_all'],
-  events: ['events.general.manage'],
+/** Legacy grants remain in the database for audit. CEO could already grant Operations.
+ * Legacy technical grants do not grant any platform staff rights. Admin/Support must be assigned explicitly. */
+export function platformRole(a: Actor): PlatformRole {
+  if (a.orgRoles.includes('operations_admin') || a.orgRoles.includes('ceo')) return 'admin';
+  if (a.orgRoles.includes('support_agent')) return 'support_agent';
+  return a.mentorPodIds.length ? 'mentor' : 'participant';
+}
+export const PLATFORM_ROLE_LABELS: Record<PlatformRole, string> = {
+  admin: 'Admin', support_agent: 'Support Agent', mentor: 'Mentor', participant: 'Participant',
 };
 
 export function capabilities(a: Actor): Set<Capability> {
-  const caps = new Set<Capability>();
-  for (const r of a.orgRoles) ROLE_CAPS[r].forEach((c) => caps.add(c));
-  for (const d of a.departments) (DEPT_CAPS[d.slug] ?? []).forEach((c) => caps.add(c));
-  return caps;
+  const role = platformRole(a);
+  return new Set(role === 'admin' ? ADMIN_CAPS : role === 'support_agent' ? SUPPORT_CAPS : []);
 }
 
 export const can = (a: Actor, c: Capability) => capabilities(a).has(c);
@@ -81,7 +89,8 @@ export function assertCan(a: Actor, c: Capability) {
   if (!can(a, c)) throw forbidden();
 }
 
-export const isOps = (a: Actor) => a.orgRoles.includes('operations_admin');
+export const isOps = (a: Actor) => platformRole(a) === 'admin';
+export const canInspectPods = (a: Actor) => can(a, 'ops.pods.view');
 export const isMentorOf = (a: Actor, podId: string) => a.mentorPodIds.includes(podId);
 export const isMemberOf = (a: Actor, podId: string) => a.memberPodIds.includes(podId);
 
@@ -101,11 +110,12 @@ export function assertCanViewPod(a: Actor, podId: string) {
 }
 
 export function deptRole(a: Actor, slug: DeptSlug) {
+  if (!isOps(a)) return null;
   return a.departments.find((d) => d.slug === slug)?.role ?? null;
 }
 
 export function hasStaffWorkspace(a: Actor) {
-  return a.orgRoles.length > 0 || a.departments.length > 0;
+  return platformRole(a) !== 'participant';
 }
 
 export async function loadActor(q: Queryable, userId: string): Promise<Actor | null> {

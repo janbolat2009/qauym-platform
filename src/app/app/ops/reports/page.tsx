@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { staffCtx, isUuid } from '@/server/page';
-import { can } from '@/server/authz';
+import { can, isOps } from '@/server/authz';
 import { cycleSummary, listCycles } from '@/server/domain/reports';
 import { createCycleAction } from '@/app/actions/staff';
 import { OpsTabs } from '@/components/ops-tabs';
@@ -25,7 +25,7 @@ export default async function OpsReports({ searchParams }: PageProps<'/app/ops/r
   return (
     <>
       <PageHeader title="Недельные отчёты" description="Сбор открывается в понедельник 00:00 и закрывается через 7 дней (время Астаны). Поздняя сдача разрешена и отмечается." back={{ href: '/app/ops', label: 'Operations' }} />
-      <OpsTabs />
+      <OpsTabs limited={!isOps(actor)} />
       <div className="grid gap-5 lg:grid-cols-[1fr_2.2fr]">
         <div className="grid content-start gap-5">
           <Card as="section" aria-labelledby="new-cycle">

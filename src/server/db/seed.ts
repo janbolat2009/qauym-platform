@@ -7,7 +7,7 @@ import { addDays, kzDayKey, kzDayStart, kzWeekStart } from '@/lib/time';
  * written for this demo and are NOT official exam questions.
  */
 
-export const DEMO_PERSONAS = [
+const SEED_PERSONAS = [
   { key: 'student', name: 'Айгерим С.', tracks: ['SAT', 'IELTS'], blurb: 'Участница двух Pod: SAT и IELTS' },
   { key: 'student_nopod', name: 'Алия Н.', tracks: ['NUET'], blurb: 'Участница без назначенного Pod' },
   { key: 'mentor', name: 'Ерлан К.', tracks: ['SAT', 'IELTS'], blurb: 'Ментор SAT Pod 1 и участник IELTS Pod 2' },
@@ -17,6 +17,13 @@ export const DEMO_PERSONAS = [
   { key: 'cos', name: 'Руслан А.', tracks: [], blurb: 'Chief of Staff' },
   { key: 'ceo', name: 'Дана М.', tracks: [], blurb: 'CEO' },
   { key: 'support', name: 'Олжас Б.', tracks: [], blurb: 'Support agent и Technical admin' },
+] as const;
+
+export const DEMO_PERSONAS = [
+  { ...SEED_PERSONAS[3], label: "Admin", blurb: "Управление платформой, Pod и ролями" },
+  { ...SEED_PERSONAS[8], label: "Support Agent", blurb: "Анализ Pod, распределение участников и поддержка" },
+  { ...SEED_PERSONAS[2], label: "Mentor", blurb: "Управление своими Pod, задания и встречи" },
+  { ...SEED_PERSONAS[0], label: "Participant", blurb: "Подготовка к экзаменам и участие в Study Pod" },
 ] as const;
 
 const OTHERS = [
@@ -120,7 +127,7 @@ async function seed(q: Queryable) {
   const now = new Date();
   const P: Record<string, string> = {};
 
-  for (const p of [...DEMO_PERSONAS, ...OTHERS]) {
+  for (const p of [...SEED_PERSONAS, ...OTHERS]) {
     const r = await ins(q, 'profiles', {
       display_name: p.name, is_demo: true, exam_tracks: [...p.tracks], onboarded_at: addDaysDate(now, -40),
       goal: p.key === 'student' ? 'Набрать 1450+ на SAT и 7.5 на IELTS' : null,
@@ -134,7 +141,6 @@ async function seed(q: Queryable) {
   await role('cos', 'chief_of_staff');
   await role('ceo', 'ceo');
   await role('support', 'support_agent');
-  await role('support', 'technical_admin');
   const dept = async (slug: string) => (await q.query(`select id from departments where slug=$1`, [slug]))[0].id as string;
   const D = { media: await dept('media'), hr: await dept('hr'), events: await dept('events'), mentorship: await dept('mentorship'), ops: await dept('program_operations') };
   await ins(q, 'department_memberships', { department_id: D.ops, user_id: P.ops, role: 'head', title: 'Head of Program Operations' });

@@ -15,19 +15,18 @@ export const metadata: Metadata = { title: 'Роли и доступы' };
 export const dynamic = 'force-dynamic';
 
 const ABOUT: Record<OrgRole, string> = {
-  ceo: 'Обзор всей организации. Назначается только через серверную конфигурацию.',
-  chief_of_staff: 'Обзор организации и межотдельные задачи.',
-  operations_admin: 'Pod, менторы, банки, отчёты, рейтинги, отзывы.',
-  support_agent: 'Очередь обращений поддержки.',
-  technical_admin: 'Технические интеграции, журнал аудита. Выдаёт только Technical admin.',
+  ceo: 'Прежний доверенный доступ: Admin. Управляется конфигурацией сервера.',
+  chief_of_staff: 'Историческая запись, не даёт административных прав.',
+  operations_admin: 'Полное управление Pod, ролями, контентом и интеграциями.',
+  support_agent: 'Анализ Pod, распределение участников, отчёты и обращения. Без управления ролями.',
+  technical_admin: 'Историческая запись. Admin или Support Agent назначаются вручную.',
 };
 
 export default async function RolesPage() {
   const { actor, db } = await staffCtx((a) => orgShow(a).roles);
   const [list, people] = await Promise.all([roleAssignments(db), searchPeople(db, '', 300)]);
-  const grantable = (Object.keys(ORG_ROLE_LABELS) as OrgRole[]).filter((r) =>
-    r === 'technical_admin' ? can(actor, 'org.roles.assign_technical') : r !== 'ceo' && can(actor, 'org.roles.assign'));
-  const canRevoke = (r: OrgRole) => (r === 'technical_admin' ? can(actor, 'org.roles.assign_technical') : can(actor, 'org.roles.assign'));
+  const grantable: OrgRole[] = can(actor, 'org.roles.assign') ? ['operations_admin','support_agent'] : [];
+  const canRevoke = () => can(actor, 'org.roles.assign');
   return (
     <>
       <PageHeader title="Роли и доступы" description="Доступ определяется назначенными ролями, а не названием в Discord. Каждое изменение пишется в журнал аудита." back={{ href: '/app/org', label: 'Организация' }} />
@@ -44,7 +43,9 @@ export default async function RolesPage() {
             </ActionForm>
           ) : <Notice>У вас нет права назначать роли.</Notice>}
           <dl className="mt-5 grid gap-2 border-t border-line pt-4 text-sm">
-            {(Object.keys(ORG_ROLE_LABELS) as OrgRole[]).map((r) => <div key={r}><dt className="font-semibold">{ORG_ROLE_LABELS[r]}</dt><dd className="text-muted">{ABOUT[r]}</dd></div>)}
+            {grantable.map((r) => <div key={r}><dt className="font-semibold">{ORG_ROLE_LABELS[r]}</dt><dd className="text-muted">{ABOUT[r]}</dd></div>)}
+            <div><dt className="font-semibold">Mentor</dt><dd className="text-muted">Назначается в выбранный Pod.</dd></div>
+            <div><dt className="font-semibold">Participant</dt><dd className="text-muted">Базовая роль участника.</dd></div>
           </dl>
         </Card>
         <Card as="section" aria-labelledby="list" className="!p-0 overflow-hidden">
@@ -54,9 +55,9 @@ export default async function RolesPage() {
             <tbody>{list.map((r) => (
               <tr key={r.id}>
                 <td>{r.display_name}</td>
-                <td>{ORG_ROLE_LABELS[r.role as OrgRole]}{r.note ? <span className="block text-xs text-subtle">{r.note}</span> : null}</td>
+                <td>{r.role === 'ceo' ? 'Admin (bootstrap)' : r.role === 'technical_admin' ? 'Technical Admin (архив доступа)' : r.role === 'chief_of_staff' ? 'Историческая запись' : ORG_ROLE_LABELS[r.role as OrgRole]}{r.note ? <span className="block text-xs text-subtle">{r.note}</span> : null}</td>
                 <td className="whitespace-nowrap text-sm">{formatDate(r.granted_at)}<span className="block text-xs text-subtle">{r.granted_by_name ?? 'конфигурация'}</span></td>
-                <td className="text-right">{canRevoke(r.role) && r.user_id !== actor.id && r.role !== 'ceo' ? (
+                <td className="text-right">{canRevoke() && r.user_id !== actor.id && r.role !== 'ceo' ? (
                   <ActionForm action={revokeRoleAction.bind(null, r.id)}><ConfirmSubmit className="btn btn-ghost btn-sm" confirmLabel="Снять роль">Снять</ConfirmSubmit></ActionForm>
                 ) : null}</td>
               </tr>

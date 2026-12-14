@@ -5,7 +5,7 @@ import { googleConfigured,discordConfigured,env } from '@/server/env';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { AvatarUpload } from '@/components/avatar-upload';
-import { EXAMS, ORG_ROLE_LABELS } from '@/server/authz';
+import { EXAMS, PLATFORM_ROLE_LABELS, platformRole } from '@/server/authz';
 import { ActionForm, SubmitButton } from '@/components/forms';
 import { Avatar, Badge, Card, Checkbox, PageHeader } from '@/components/ui';
 import { telegramEnabled } from '@/server/integrations/telegram/config';
@@ -30,7 +30,7 @@ export default async function SettingsPage() {
           <p className="font-semibold">{p.display_name}</p>
           {p.email?<p className="text-sm text-muted">{p.email}</p>:null}
           <p className="text-sm text-muted">{actor.isDemo ? 'Демонстрационный профиль' : p.discord_id ? 'Вход через Discord' : 'Профиль'}</p>
-          {actor.orgRoles.length ? <div className="mt-1.5 flex flex-wrap gap-1.5">{actor.orgRoles.map((r) => <Badge key={r} tone="dark">{ORG_ROLE_LABELS[r]}</Badge>)}</div> : null}
+          <div className="mt-1.5"><Badge tone="dark">{PLATFORM_ROLE_LABELS[platformRole(actor)]}</Badge></div>
         </div>
       </Card>
       <Card className="mb-5"><AvatarUpload/></Card>

@@ -2,9 +2,9 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Search } from 'lucide-react';
-import { staffCtx, isUuid, orNotFound } from '@/server/page';
-import { isOps } from '@/server/authz';
-import { getPod, podHistory, podRoster, podsForActor, searchPeople } from '@/server/domain/pods';
+import { staffCtx, isUuid } from '@/server/page';
+import { isOps, canInspectPods } from '@/server/authz';
+import { podHistory, podRoster, podsForActor, searchPeople, podOperationalAnalytics } from '@/server/domain/pods';
 import {
   addMemberAction, archivePodAction, assignMentorAction, endMentorAction, removeMemberAction, transferAction,
 } from '@/app/actions/staff';
@@ -23,10 +23,12 @@ export default async function OpsPod({ params, searchParams }: PageProps<'/app/o
   if (!isUuid(id)) notFound();
   const sp = await searchParams;
   const term = typeof sp.q === 'string' ? sp.q : '';
-  const { actor, db } = await staffCtx(isOps);
-  const pod = await orNotFound(getPod(db, actor, id));
-  const [roster, history, people, allPods] = await Promise.all([
-    podRoster(db, id), podHistory(db, actor, id), searchPeople(db, term, 60), podsForActor(db, actor, { all: true }),
+  const { actor, db } = await staffCtx(canInspectPods);
+  const admin = isOps(actor);
+  const [pod] = await podsForActor(db, actor, { all: true, podId: id });
+  if (!pod) notFound();
+  const [roster, history, people, allPods, analytics] = await Promise.all([
+    podRoster(db, id), podHistory(db, actor, id), searchPeople(db, term, 60), podsForActor(db, actor, { all: true }), podOperationalAnalytics(db, actor, id),
   ]);
   const inPod = new Set(roster.map((r) => r.user_id));
   const candidates = people.filter((p) => !inPod.has(p.id));
@@ -38,7 +40,7 @@ export default async function OpsPod({ params, searchParams }: PageProps<'/app/o
     <>
       <PageHeader eyebrow={<ExamBadge exam={pod.exam} />} title={pod.name} back={{ href: '/app/ops/pods', label: 'Все Pod' }}
         description={pod.archived ? 'Pod в архиве. История сохранена, изменения недоступны.' : pod.description ?? undefined}
-        actions={!pod.archived ? (
+        actions={!pod.archived && admin ? (
           <div className="flex flex-wrap gap-2">
             <Link href={`/app/mentor/${id}`} className="btn btn-secondary">Кабинет Pod</Link>
             <Dialog trigger="Архивировать" triggerClassName="btn btn-ghost" title={`Архивировать ${pod.name}?`} description="Участники и ментор будут выведены, чат и рейтинг Pod закрыты. Задания, отчёты и история останутся.">
@@ -48,8 +50,19 @@ export default async function OpsPod({ params, searchParams }: PageProps<'/app/o
               </ActionForm>
             </Dialog>
           </div>
-        ) : <Badge tone="neutral">Архив</Badge>} />
-      <OpsTabs />
+        ) : pod.archived ? <Badge tone="neutral">Архив</Badge> : null} />
+      <OpsTabs limited={!admin} />
+
+      <Card as="section" aria-labelledby="analytics" className="mb-5 !p-0 overflow-hidden">
+        <div className="p-5"><h2 id="analytics" className="text-lg">Анализ участников</h2><p className="text-sm text-muted">Задания и посещаемость этого Pod, точность практики по экзамену {pod.exam}.</p></div>
+        <div className="overflow-x-auto"><table className="table">
+          <thead><tr><th>Участник</th><th>Сдано</th><th>Просрочено</th><th>Посетил / пропустил</th><th>Точность</th><th>Помощь</th></tr></thead>
+          <tbody>{analytics.map(row=><tr key={row.user_id}>
+            <td className="font-medium">{row.display_name}</td><td>{row.submitted}/{row.assigned}</td><td>{row.overdue ? <Badge tone="danger">{row.overdue}</Badge> : '0'}</td><td>{row.present} / {row.absent}</td><td>{row.answers ? `${Math.round(row.correct/row.answers*100)}% (${row.correct}/${row.answers})` : '—'}</td><td>{row.help_open}</td>
+          </tr>)}</tbody>
+        </table></div>
+        {!analytics.length && <p className="p-5 text-sm text-muted">Пока нет участников.</p>}
+      </Card>
 
       <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
         <Card as="section" aria-labelledby="roster" className="!p-0 overflow-hidden">
@@ -88,14 +101,14 @@ export default async function OpsPod({ params, searchParams }: PageProps<'/app/o
               {pod.mentor ? (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                   <span className="flex items-center gap-2"><Avatar name={pod.mentor.name} url={pod.mentor.avatarUrl} size={32} />{pod.mentor.name}</span>
-                  <ActionForm action={endMentorAction.bind(null, id)}><input type="hidden" name="reason" value="Снят Operations" /><ConfirmSubmit className="btn btn-ghost btn-sm" confirmLabel="Снять">Снять</ConfirmSubmit></ActionForm>
+                  {admin && <ActionForm action={endMentorAction.bind(null, id)}><input type="hidden" name="reason" value="Снят Operations" /><ConfirmSubmit className="btn btn-ghost btn-sm" confirmLabel="Снять">Снять</ConfirmSubmit></ActionForm>}
                 </div>
               ) : <Notice tone="warning">У Pod нет ментора — встречи и отчёты некому вести.</Notice>}
-              <ActionForm action={assignMentorAction.bind(null, id)} className="mt-4 grid gap-3">
+              {admin && <ActionForm action={assignMentorAction.bind(null, id)} className="mt-4 grid gap-3">
                 <SelectField label={pod.mentor ? 'Заменить ментора' : 'Назначить ментора'} name="mentorId" required options={personOptions(people)} />
                 <TextField label="Комментарий" name="reason" maxLength={300} />
                 <SubmitButton className="btn btn-secondary">{pod.mentor ? 'Заменить' : 'Назначить'}</SubmitButton>
-              </ActionForm>
+              </ActionForm>}
             </Card>
             <Card as="section" aria-labelledby="add">
               <h2 id="add" className="text-lg">Добавить участника</h2>

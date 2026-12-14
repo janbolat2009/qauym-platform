@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { platformRole } from '@/server/authz';
 import { pageCtx } from '@/server/page';
 import { podsForActor } from '@/server/domain/pods';
 import { myAssignments } from '@/server/domain/assignments';
@@ -18,6 +19,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function Dashboard({searchParams}:PageProps<'/app'>) {
   const {actor,db} = await pageCtx();
+  if (['admin','support_agent'].includes(platformRole(actor)) && (await searchParams).view !== 'member') redirect('/app/ops');
   if(actor.mentorPodIds.length&&(!actor.memberPodIds.length||(await searchParams).view!=='member')) redirect('/app/mentor');
   const language=languageOf((await cookies()).get('kaum_language')?.value);
   const t=(value:string)=>translate(language,value);

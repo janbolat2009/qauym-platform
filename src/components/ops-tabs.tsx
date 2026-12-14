@@ -3,6 +3,7 @@ import { LinkTabs } from './client';
 const OPS = [
   ['overview', 'Обзор', '/app/ops'],
   ['pods', 'Pod и составы', '/app/ops/pods'],
+  ['people', 'Участники', '/app/ops/people'],
   ['reports', 'Отчёты', '/app/ops/reports'],
   ['feedback', 'Отзывы', '/app/ops/feedback'],
   ['banks', 'Банки вопросов', '/app/ops/banks'],
@@ -11,8 +12,8 @@ const OPS = [
   ['lessons', 'Уроки', '/app/ops/lessons'],
 ] as const;
 
-export function OpsTabs() {
-  return <LinkTabs layoutId="ops-tab" tabs={OPS.map(([value, label, href]) => ({ value, label, href }))} />;
+export function OpsTabs({ limited = false }: { limited?: boolean }) {
+  return <LinkTabs layoutId="ops-tab" tabs={OPS.filter(([v]) => !limited || ['overview','pods','people','reports','feedback'].includes(v)).map(([value, label, href]) => ({ value, label, href }))} />;
 }
 
 const ORG = [

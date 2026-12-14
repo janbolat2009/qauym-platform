@@ -51,7 +51,8 @@ export async function completeDiscordLogin(code: string,linkUserId?:string): Pro
 async function applyBootstrap(q: Queryable, userId: string, discordId: string) {
   const grants: string[] = [];
   if (env.bootstrapCeoDiscordIds.includes(discordId)) grants.push('ceo');
-  if (env.bootstrapTechAdminDiscordIds.includes(discordId)) grants.push('technical_admin');
+  // Historical technical grants never create or restore platform staff access.
+  // An existing Admin explicitly grants either operations_admin or support_agent.
   for (const role of grants) {
     const r = await q.query(
       `insert into organization_role_assignments (user_id, role, note) values ($1, $2, 'Bootstrap из конфигурации сервера')

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Star } from 'lucide-react';
 import { staffCtx } from '@/server/page';
-import { can } from '@/server/authz';
+import { can, isOps } from '@/server/authz';
 import { feedbackForOps } from '@/server/domain/support';
 import { archiveFeedbackAction } from '@/app/actions/staff';
 import { OpsTabs } from '@/components/ops-tabs';
@@ -22,7 +22,7 @@ export default async function OpsFeedback({ searchParams }: PageProps<'/app/ops/
   return (
     <>
       <PageHeader title="Отзывы о Pod" back={{ href: '/app/ops', label: 'Operations' }} />
-      <OpsTabs />
+      <OpsTabs limited={!isOps(actor)} />
       <Notice>Отзывы видят только Operations. Менторы их не видят — не пересылайте текст с именем автора.</Notice>
       <LinkTabs param="view" layoutId="fb-tab" className="mt-4" tabs={[{ value: 'new', label: 'Новые', href: '/app/ops/feedback' }, { value: 'archive', label: 'Архив', href: '/app/ops/feedback?view=archive' }]} />
       {list.length ? (
@@ -36,7 +36,7 @@ export default async function OpsFeedback({ searchParams }: PageProps<'/app/ops/
               <p className="prose-plain mt-3 flex-1 whitespace-pre-line text-sm">{f.body}</p>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-subtle">
                 <span>{f.author} · {formatDateTime(f.created_at)}</span>
-                {!archived ? <ActionForm action={archiveFeedbackAction.bind(null, f.id)}><SubmitButton className="btn btn-ghost btn-sm">В архив</SubmitButton></ActionForm> : null}
+                {!archived && can(actor, 'ops.feedback.archive') ? <ActionForm action={archiveFeedbackAction.bind(null, f.id)}><SubmitButton className="btn btn-ghost btn-sm">В архив</SubmitButton></ActionForm> : null}
               </div>
             </li>
           ))}

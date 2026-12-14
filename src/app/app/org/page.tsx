@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { ArrowRight, Clapperboard, Megaphone, ShieldCheck, CalendarPlus } from 'lucide-react';
 import { staffCtx } from '@/server/page';
-import { can, ORG_ROLE_LABELS } from '@/server/authz';
+import { can, platformRole, PLATFORM_ROLE_LABELS } from '@/server/authz';
 import { canOpenOrg, orgShow } from '@/server/nav';
 import { crossTasks, departmentsOverview, myTasks, orgMetrics, TASK_STATUS } from '@/server/domain/org';
 import { OrgTabs } from '@/components/ops-tabs';
@@ -23,7 +23,7 @@ export default async function OrgHome() {
     leader ? crossTasks(db, actor) : Promise.resolve([]),
   ]);
   const today = kzDayKey();
-  const roles = actor.orgRoles.map((r) => ORG_ROLE_LABELS[r]).join(', ');
+  const roles = PLATFORM_ROLE_LABELS[platformRole(actor)];
 
   return (
     <>

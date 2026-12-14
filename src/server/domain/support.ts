@@ -86,7 +86,7 @@ export async function feedbackForOps(db: Database, a: Actor, archived: boolean) 
 }
 
 export async function archiveFeedback(q: Queryable, a: Actor, id: string) {
-  if (!can(a, 'ops.feedback.read')) throw forbidden();
+  if (!can(a, 'ops.feedback.archive')) throw forbidden();
   await q.query(`update pod_feedback set archived_at=now() where id=$1 and archived_at is null`, [id]);
   await audit(q, a.id, 'feedback.archive', { type: 'pod_feedback', id });
 }

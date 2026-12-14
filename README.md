@@ -37,7 +37,7 @@ npm run dev
 2. `npm run db:migrate -- --yes` с заданным `DATABASE_URL`. С `DATABASE_URL` приложение само миграции **не** применяет. Миграции запускайте той же ролью, под которой будет работать приложение (она станет владельцем схемы `qauym`). Для Supabase: отдельная роль с `LOGIN CREATEROLE` и `CREATE` на базу, подключение через пулер сессий `…pooler.supabase.com:5432` с `?sslmode=require`.
 3. Discord: создайте приложение, redirect URI `https://<домен>/api/auth/discord/callback`. Scopes: `identify email guilds.members.read` (или `identify email`, если задан `DISCORD_BOT_TOKEN`). Заполните `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID`. При входе через Discord проверяется членство в сервере. Google — независимый способ входа.
    Google OAuth: задайте `GOOGLE_CLIENT_ID` и `GOOGLE_CLIENT_SECRET`, добавьте redirect URI `https://<домен>/api/auth/google/callback` в Google Cloud. Для существующего профиля используйте привязку из настроек. Совпадающий подтверждённый email не объединяет аккаунты автоматически. У старых Discord-профилей без email требуется явная привязка.
-4. Первых руководителей задайте явно: `BOOTSTRAP_CEO_DISCORD_IDS`, `BOOTSTRAP_TECH_ADMIN_DISCORD_IDS`. Правила «первый пользователь — CEO» нет.
+4. Первых доверенных Admin задайте явно через `BOOTSTRAP_CEO_DISCORD_IDS`. Техническим сотрудникам Admin или Support Agent выдаётся вручную. Первый зарегистрированный пользователь не становится администратором автоматически.
 5. `SESSION_SECRET` (32+ символов), `CRON_SECRET` (16+), `APP_URL`, `DEMO_MODE=false`.
 6. Деплой на Vercel. `vercel.json` запускает `/api/cron/jobs` раз в сутки (лимит тарифа Hobby); кроме того, фоновые задачи выполняются после ответов страниц (не чаще раза в минуту на инстанс).
 

@@ -21,7 +21,6 @@ export const env = {
   inviteUrl: process.env.NEXT_PUBLIC_DISCORD_INVITE_URL || '',
   google: {clientId:process.env.GOOGLE_CLIENT_ID||'',clientSecret:process.env.GOOGLE_CLIENT_SECRET||''},
   bootstrapCeoDiscordIds: list(process.env.BOOTSTRAP_CEO_DISCORD_IDS),
-  bootstrapTechAdminDiscordIds: list(process.env.BOOTSTRAP_TECH_ADMIN_DISCORD_IDS),
   /** Membership cache. After this the server re-checks Discord on the next request. */
   membershipTtlMs: 10 * 60_000,
   /** If Discord is unreachable during a re-check, access continues this long after the last confirmation. */

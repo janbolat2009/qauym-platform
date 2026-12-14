@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Queryable } from '../db/client';
-import { assertCan, assertCanViewPod, type Actor } from '../authz';
+import { assertCan, assertCanViewPod, canInspectPods, isOps, type Actor } from '../authz';
 import { conflict, invalid, isUniqueViolation, notFound } from '../errors';
 import { audit, notify } from '../platform';
 import { exam, parse, uuid } from '../validation';
@@ -20,6 +20,7 @@ export interface PodSummary {
 }
 
 export async function podsForActor(q: Queryable, a: Actor, opts: { all?: boolean; podId?: string } = {}): Promise<PodSummary[]> {
+  if (opts.all) assertCan(a, 'ops.pods.view');
   const ids = [...new Set([...a.memberPodIds, ...a.mentorPodIds])];
   const visibleIds = opts.podId ? (opts.all || ids.includes(opts.podId) ? [opts.podId] : []) : ids;
   const unfiltered = opts.all && !opts.podId;
@@ -49,7 +50,7 @@ export async function podsForActor(q: Queryable, a: Actor, opts: { all?: boolean
 
 export async function getPod(q: Queryable, a: Actor, podId: string) {
   assertCanViewPod(a, podId);
-  const [p] = await podsForActor(q, a, { all: true, podId });
+  const [p] = await podsForActor(q, a, { all: canInspectPods(a), podId });
   if (!p) throw notFound('Pod не найден');
   return p;
 }
@@ -106,8 +107,11 @@ export async function archivePod(q: Queryable, a: Actor, podId: string, reason: 
 }
 
 export async function addMember(q: Queryable, a: Actor, podId: string, userId: string, reason: string) {
-  assertCan(a, 'ops.pods.manage');
+  assertCan(a, 'ops.pods.members.manage');
   parse(uuid, userId);
+  if (a.id === userId && !isOps(a)) throw invalid('Назначение себя в Pod выполняет Admin');
+  const [person] = await q.query(`select is_demo from profiles where id=$1 and onboarded_at is not null`, [userId]);
+  if (!person || Boolean(person.is_demo) !== a.isDemo) throw notFound('Участник не найден');
   const [pod] = await q.query(`select * from pods where id = $1 and archived_at is null`, [podId]);
   if (!pod) throw notFound('Pod не найден');
   const [dup] = await q.query(`select 1 from pod_memberships where pod_id=$1 and user_id=$2 and left_at is null`, [podId, userId]);
@@ -121,7 +125,8 @@ export async function addMember(q: Queryable, a: Actor, podId: string, userId: s
 }
 
 export async function removeMember(q: Queryable, a: Actor, podId: string, userId: string, reason: string) {
-  assertCan(a, 'ops.pods.manage');
+  assertCan(a, 'ops.pods.members.manage');
+  if (a.id === userId && !isOps(a)) throw invalid('Изменение своего состава выполняет Admin');
   if (!reason.trim()) throw invalid('Укажите причину');
   const [m] = await q.query(
     `update pod_memberships set left_at = now(), leave_reason = $3, removed_by = $4
@@ -134,7 +139,7 @@ export async function removeMember(q: Queryable, a: Actor, podId: string, userId
 
 /** Moves a participant between two chosen Pods. Every other membership stays untouched. */
 export async function transferMember(q: Queryable, a: Actor, fromPodId: string, toPodId: string, userId: string, reason: string) {
-  assertCan(a, 'ops.pods.manage');
+  assertCan(a, 'ops.pods.members.manage');
   if (fromPodId === toPodId) throw invalid('Выберите другой Pod');
   if (!reason.trim()) throw invalid('Укажите причину перевода');
   await removeMember(q, a, fromPodId, userId, `Перевод: ${reason}`);
@@ -176,7 +181,7 @@ export async function endMentor(q: Queryable, a: Actor, podId: string, reason: s
 }
 
 export async function podHistory(q: Queryable, a: Actor, podId: string) {
-  assertCan(a, 'ops.pods.manage');
+  assertCan(a, 'ops.pods.view');
   return q.query(
     `select 'member' as kind, pm.user_id, pr.display_name, pm.joined_at as started_at, pm.left_at as ended_at,
             pm.join_reason as reason, pm.leave_reason as end_reason
@@ -189,6 +194,25 @@ export async function podHistory(q: Queryable, a: Actor, podId: string) {
   );
 }
 
+/** Read-only operational analytics. Deliberately does not confer mentor mutation rights. */
+export async function podOperationalAnalytics(q: Queryable, a: Actor, podId: string) {
+  assertCan(a, 'ops.pods.view');
+  const [pod] = await q.query<{ exam: string }>('select exam from pods where id=$1', [podId]);
+  if (!pod) throw notFound('Pod не найден');
+  return q.query<{ user_id: string; display_name: string; assigned: number; submitted: number; overdue: number; present: number; absent: number; help_open: number; answers: number; correct: number }>(
+    `select p.id as user_id, p.display_name,
+      (select count(*)::int from assignment_recipients ar join assignments x on x.id=ar.assignment_id where ar.user_id=p.id and x.pod_id=$1) as assigned,
+      (select count(*)::int from submissions s join assignments x on x.id=s.assignment_id where s.user_id=p.id and x.pod_id=$1) as submitted,
+      (select count(*)::int from assignment_recipients ar join assignments x on x.id=ar.assignment_id where ar.user_id=p.id and x.pod_id=$1 and x.status='open' and x.due_at<now() and not exists(select 1 from submissions s where s.assignment_id=x.id and s.user_id=p.id)) as overdue,
+      (select count(*)::int from attendance at join events e on e.id=at.event_id where at.user_id=p.id and e.pod_id=$1 and at.status='present') as present,
+      (select count(*)::int from attendance at join events e on e.id=at.event_id where at.user_id=p.id and e.pod_id=$1 and at.status='absent') as absent,
+      (select count(*)::int from help_requests h where h.pod_id=$1 and h.user_id=p.id and h.status='open') as help_open,
+      (select count(*)::int from attempts t where t.user_id=p.id and t.exam=$2) as answers,
+      (select count(*)::int from attempts t where t.user_id=p.id and t.exam=$2 and t.is_correct) as correct
+    from pod_memberships pm join profiles p on p.id=pm.user_id
+    where pm.pod_id=$1 and pm.left_at is null order by p.display_name`, [podId, pod.exam]);
+}
+
 export async function searchPeople(q: Queryable, term: string, limit = 20) {
   return q.query<{ id: string; display_name: string; avatar_url: string | null }>(
     `select id, display_name, avatar_url from profiles
@@ -196,4 +220,19 @@ export async function searchPeople(q: Queryable, term: string, limit = 20) {
       order by display_name limit $2`,
     [term.trim().slice(0, 60).replace(/[%_\\]/g, ''), limit],
   );
+}
+
+export async function participantDirectory(q: Queryable, a: Actor, term: string, unassigned: boolean) {
+  assertCan(a, 'ops.pods.view');
+  return q.query<{ id: string; display_name: string; avatar_url: string | null; pods: { id: string; name: string }[] }>(
+    `select p.id, p.display_name, p.avatar_url,
+       coalesce((select jsonb_agg(jsonb_build_object('id',po.id,'name',po.exam || ' Pod ' || po.number) order by po.exam,po.number)
+         from pod_memberships pm join pods po on po.id=pm.pod_id
+         where pm.user_id=p.id and pm.left_at is null and po.archived_at is null), '[]'::jsonb) as pods
+     from profiles p where p.onboarded_at is not null and p.is_demo=$1
+       and ($2='' or p.display_name ilike '%' || $2 || '%')
+       and (not $3::boolean or (not exists(select 1 from pod_memberships pm where pm.user_id=p.id and pm.left_at is null)
+         and not exists(select 1 from mentor_assignments ma where ma.mentor_id=p.id and ma.ended_at is null)
+         and not exists(select 1 from organization_role_assignments r where r.user_id=p.id and r.revoked_at is null and r.role in ('operations_admin','ceo','support_agent'))))
+     order by p.display_name limit 150`, [a.isDemo,term.trim().slice(0,60).replace(/[%_\\]/g,''),unassigned]);
 }

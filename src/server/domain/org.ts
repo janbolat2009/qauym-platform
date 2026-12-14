@@ -9,12 +9,12 @@ export const TASK_STATUS: Record<string, string> = { todo: 'К выполнен�
 
 /** Departments the actor may manage tasks in. */
 function manageableDepts(a: Actor): DeptSlug[] {
-  return a.departments.filter((d) => d.role === 'head').map((d) => d.slug);
+  return can(a, 'org.overview') ? a.departments.filter((d) => d.role === 'head').map((d) => d.slug) : [];
 }
 
 export async function departmentsOverview(q: Queryable, a: Actor) {
   const all = can(a, 'org.overview');
-  const mine = a.departments.map((d) => d.slug);
+  const mine = all ? a.departments.map((d) => d.slug) : [];
   if (!all && !mine.length) throw forbidden();
   return q.query(
     `select d.*, (select count(*)::int from department_memberships m where m.department_id=d.id and m.ended_at is null) as members,
@@ -117,14 +117,10 @@ export async function orgMetrics(q: Queryable, a: Actor) {
 
 // ───────────── Role management ─────────────
 export async function assignOrgRole(q: Queryable, a: Actor, userId: string, role: OrgRole, note: string) {
-  if (role === 'technical_admin') {
-    // a privileged technical permission is NOT the same as a public title
-    if (!can(a, 'org.roles.assign_technical')) throw forbidden('Техническое разрешение выдаёт только Technical admin');
-  } else if (role === 'ceo') {
-    throw forbidden('Роль CEO назначается только через серверную конфигурацию');
-  } else {
-    assertCan(a, 'org.roles.assign');
-  }
+  assertCan(a, 'org.roles.assign');
+  if (role !== 'operations_admin' && role !== 'support_agent') throw invalid('Выберите Admin или Support Agent. Ментор назначается в Pod.');
+  const [target] = await q.query(`select is_demo from profiles where id=$1 and onboarded_at is not null`, [userId]);
+  if (!target || Boolean(target.is_demo) !== a.isDemo) throw notFound('Пользователь не найден');
   const [dup] = await q.query(`select 1 from organization_role_assignments where user_id=$1 and role=$2 and revoked_at is null`, [userId, role]);
   if (dup) throw conflict('Роль уже назначена');
   await q.query(`insert into organization_role_assignments (user_id, role, granted_by, note) values ($1,$2,$3,$4)`, [userId, role, a.id, note || null]);
@@ -132,17 +128,17 @@ export async function assignOrgRole(q: Queryable, a: Actor, userId: string, role
 }
 
 export async function revokeOrgRole(q: Queryable, a: Actor, assignmentId: string) {
-  const [r] = await q.query(`select * from organization_role_assignments where id=$1 and revoked_at is null`, [assignmentId]);
-  if (!r) throw notFound();
-  if (r.role === 'technical_admin' ? !can(a, 'org.roles.assign_technical') : !can(a, 'org.roles.assign')) throw forbidden();
+  assertCan(a, 'org.roles.assign');
+  const [r] = await q.query(`select r.*, p.is_demo from organization_role_assignments r join profiles p on p.id=r.user_id where r.id=$1 and r.revoked_at is null`, [assignmentId]);
+  if (!r || Boolean(r.is_demo) !== a.isDemo) throw notFound();
+  if (r.role === 'ceo') throw forbidden('Bootstrap-доступ меняется в конфигурации сервера');
   if (r.user_id === a.id) throw invalid('Нельзя снять роль с самого себя');
   await q.query(`update organization_role_assignments set revoked_at=now(), revoked_by=$2 where id=$1`, [assignmentId, a.id]);
   await audit(q, a.id, 'role.revoke', { type: 'profile', id: r.user_id }, { role: r.role });
 }
 
 export async function setDepartmentMember(q: Queryable, a: Actor, slug: DeptSlug, userId: string, role: 'head' | 'staff', title: string) {
-  const isHeadHere = deptRole(a, slug) === 'head';
-  if (!(can(a, 'org.roles.assign') || (isHeadHere && role === 'staff'))) throw forbidden();
+  assertCan(a, 'org.roles.assign');
   const [d] = await q.query(`select id from departments where slug=$1`, [slug]);
   if (!d) throw notFound();
   await q.query(`update department_memberships set ended_at=now() where department_id=$1 and user_id=$2 and ended_at is null`, [d.id, userId]);
@@ -156,7 +152,7 @@ export async function setDepartmentMember(q: Queryable, a: Actor, slug: DeptSlug
 export async function removeDepartmentMember(q: Queryable, a: Actor, membershipId: string) {
   const [m] = await q.query(`select m.*, d.slug from department_memberships m join departments d on d.id=m.department_id where m.id=$1 and m.ended_at is null`, [membershipId]);
   if (!m) throw notFound();
-  if (!(can(a, 'org.roles.assign') || (deptRole(a, m.slug) === 'head' && m.role === 'staff'))) throw forbidden();
+  assertCan(a, 'org.roles.assign');
   await q.query(`update department_memberships set ended_at=now() where id=$1`, [membershipId]);
   await audit(q, a.id, 'department.member.remove', { type: 'department', id: m.slug }, { userId: m.user_id });
 }
