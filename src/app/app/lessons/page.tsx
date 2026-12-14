@@ -47,9 +47,11 @@ export default async function LessonsPage({ searchParams }: PageProps<'/app/less
           {lessons.map((l) => (
             <li key={l.id}>
               <Link href={`/app/lessons/${l.id}`} className="card group flex h-full flex-col overflow-hidden transition-shadow duration-150 hover:shadow-lift">
-                <div className="relative grid aspect-video place-items-center bg-forest-deep text-mint">
-                  <svg aria-hidden viewBox="0 0 200 112" className="absolute inset-0 size-full text-mint/15" fill="none" stroke="currentColor"><circle cx="160" cy="20" r="60" /><circle cx="160" cy="20" r="36" strokeDasharray="2 4" /></svg>
-                  <PlayCircle className="relative size-12 transition-transform duration-200 group-hover:scale-110" aria-hidden />
+                <div className="workspace-thumbnail relative grid aspect-video place-items-center overflow-hidden">
+                  <svg aria-hidden viewBox="0 0 200 112" className="absolute inset-0 size-full text-forest/15" fill="none" stroke="currentColor"><circle cx="160" cy="20" r="60" /><circle cx="160" cy="20" r="36" strokeDasharray="2 4" /><path d="M0 92 Q70 12 200 85" /></svg>
+                  <span className="absolute left-4 top-3 font-display text-3xl font-extrabold text-forest/70">{l.exam}</span>
+                  <span className="relative grid size-14 place-items-center rounded-full bg-white/90 shadow-soft transition-transform duration-200 group-hover:scale-110"><PlayCircle className="size-8" aria-hidden /></span>
+                  {l.duration_sec ? <span className="absolute bottom-3 right-3 rounded-md bg-forest-deep px-2 py-1 text-xs font-semibold text-white">{Math.round(l.duration_sec/60)} мин</span>:null}
                   {l.completed_at ? <span className="absolute right-3 top-3"><Badge tone="success" icon={CheckCircle2}>Просмотрено</Badge></span> : null}
                 </div>
                 <div className="flex flex-1 flex-col p-4">

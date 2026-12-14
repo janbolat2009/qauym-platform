@@ -14,13 +14,14 @@ export function BarChart({ data, label, height = 140, className, unit = '' }: {
     <figure className={clsx('w-full', className)}>
       <svg viewBox={`0 0 100 ${height / 2}`} preserveAspectRatio="none" className="block w-full" style={{ height }} aria-hidden>
         {[0.25, 0.5, 0.75].map((g) => (
-          <line key={g} x1="0" x2="100" y1={(height / 2) * g} y2={(height / 2) * g} stroke="#e2e1d8" strokeWidth="0.3" vectorEffect="non-scaling-stroke" />
+          <line key={g} x1="0" x2="100" y1={(height / 2) * g} y2={(height / 2) * g} stroke="#d8e2d8" strokeDasharray="2 3" strokeWidth="0.7" vectorEffect="non-scaling-stroke" />
         ))}
         {data.map((d, i) => {
           const h = (d.value / max) * (height / 2 - 2);
           const s = d.secondary !== undefined ? (d.secondary / max) * (height / 2 - 2) : 0;
           return (
             <g key={d.key} className="origin-bottom animate-[bar-grow_520ms_var(--ease-soft)_both]" style={{ animationDelay: `${i * 18}ms`, transformBox: 'fill-box' }}>
+              <title>{d.label}: {d.value}{unit}{d.secondary !== undefined ? ` · ${d.secondary}` : ''}</title>
               <rect x={i * w + w * 0.18} width={w * 0.64} y={height / 2 - h} height={Math.max(h, d.value > 0 ? 0.8 : 0)} rx="0.8" fill="#9fb7a5" />
               {s > 0 ? <rect x={i * w + w * 0.18} width={w * 0.64} y={height / 2 - s} height={s} rx="0.8" fill="#245945" /> : null}
             </g>
@@ -42,7 +43,7 @@ export function BarChart({ data, label, height = 140, className, unit = '' }: {
 }
 
 export function Ring({ value, max, size = 88, label, sub }: { value: number; max: number; size?: number; label: string; sub?: string }) {
-  const pct = max > 0 ? Math.min(1, value / max) : 0;
+  const pct = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
   const r = 40;
   const c = 2 * Math.PI * r;
   return (
@@ -53,7 +54,7 @@ export function Ring({ value, max, size = 88, label, sub }: { value: number; max
           strokeDasharray={c} strokeDashoffset={c * (1 - pct)} className="transition-[stroke-dashoffset] duration-700 ease-[var(--ease-soft)]" />
       </svg>
       <div className="text-center">
-        <div className="tabular font-display text-lg font-extrabold leading-none text-ink">{Math.round(pct * 100)}%</div>
+        <div className="tabular font-display text-lg font-extrabold leading-none text-ink">{label}</div>
         {sub ? <div className="mt-0.5 text-[0.65rem] text-subtle">{sub}</div> : null}
       </div>
     </div>

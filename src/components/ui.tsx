@@ -15,7 +15,7 @@ export function PageHeader({ title, description, actions, eyebrow, back }: {
           </Link>
         ) : null}
         {eyebrow ? <div className="mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-calm">{eyebrow}</div> : null}
-        <h1 className="text-[1.75rem] leading-tight text-ink sm:text-[2rem]">{title}</h1>
+        <h1 className="text-[1.85rem] leading-tight tracking-tight text-ink sm:text-[2.2rem]">{title}</h1>
         {description ? <p className="mt-1.5 max-w-2xl text-[0.95rem] text-muted">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
@@ -89,11 +89,11 @@ export function DemoNote({ children = 'Пример — демонстрацио
   return <Badge tone="warning" icon={Info}>{children}</Badge>;
 }
 
-export function Stat({ label, value, hint, className }: { label: string; value: ReactNode; hint?: ReactNode; className?: string }) {
+export function Stat({ label, value, hint, className, icon: Icon }: { label: string; value: ReactNode; hint?: ReactNode; className?: string; icon?: LucideIcon }) {
   return (
     <div className={clsx('min-w-0', className)}>
-      <div className="text-xs font-semibold uppercase tracking-[0.06em] text-subtle">{label}</div>
-      <div className="tabular mt-1 font-display text-2xl font-extrabold text-ink">{value}</div>
+      <div className="flex items-center justify-between gap-2 text-sm font-medium text-subtle">{label}{Icon ? <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-mist-soft text-forest"><Icon className="size-4" aria-hidden /></span> : null}</div>
+      <div className="tabular mt-2 font-display text-3xl font-extrabold text-ink">{value}</div>
       {hint ? <div className="mt-0.5 text-xs text-muted">{hint}</div> : null}
     </div>
   );
@@ -159,7 +159,7 @@ export function Checkbox({ label, name, defaultChecked, value = 'on' }: { label:
 }
 
 export function ProgressBar({ value, max = 100, label, className }: { value: number; max?: number; label: string; className?: string }) {
-  const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
+  const pct = max > 0 && Number.isFinite(value) && Number.isFinite(max) ? Math.max(0, Math.min(100, Math.round((value / max) * 100))) : 0;
   return (
     <div className={className}>
       <div className="h-2 overflow-hidden rounded-full bg-mist-soft" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>

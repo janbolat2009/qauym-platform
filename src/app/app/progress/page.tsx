@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
+import { Target, ClipboardCheck, CalendarCheck, Swords } from 'lucide-react';
 import { pageCtx } from '@/server/page';
 import { computeProgress, PERIOD_LABELS, type PeriodKey } from '@/server/domain/progress';
 import { podsForActor } from '@/server/domain/pods';
@@ -50,10 +51,10 @@ export default async function ProgressPage({ searchParams }: PageProps<'/app/pro
       ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Card><Stat label="Точность ответов" value={p.accuracy.total ? `${acc}%` : '—'} hint={<>{p.accuracy.correct} из {p.accuracy.total} · <Delta now={acc} before={prevAcc} unit=" п.п." /></>} /></Card>
-        <Card><Stat label="Задания сданы" value={`${p.assignments.submitted}/${p.assignments.assigned}`} hint={`вовремя ${p.assignments.onTime}, поздно ${p.assignments.late}`} /></Card>
-        <Card><Stat label="Активные дни" value={`${p.activeDays}/${p.range.days}`} hint={`серия: ${p.streak} ${plural(p.streak, 'день', 'дня', 'дней')} подряд`} /></Card>
-        <Card><Stat label="Дуэли" value={String(p.duels.wins + p.duels.draws + p.duels.losses)} hint={`победы ${p.duels.wins} · ничьи ${p.duels.draws} · поражения ${p.duels.losses}`} /></Card>
+        <Card><Stat icon={Target} label="Точность ответов" value={p.accuracy.total ? `${acc}%` : '—'} hint={<>{p.accuracy.correct} из {p.accuracy.total} · <Delta now={acc} before={prevAcc} unit=" п.п." /></>} /></Card>
+        <Card><Stat icon={ClipboardCheck} label="Задания сданы" value={`${p.assignments.submitted}/${p.assignments.assigned}`} hint={`вовремя ${p.assignments.onTime}, поздно ${p.assignments.late}`} /></Card>
+        <Card><Stat icon={CalendarCheck} label="Активные дни" value={`${p.activeDays}/${p.range.days}`} hint={`серия: ${p.streak} ${plural(p.streak, 'день', 'дня', 'дней')} подряд`} /></Card>
+        <Card><Stat icon={Swords} label="Дуэли" value={String(p.duels.wins + p.duels.draws + p.duels.losses)} hint={`победы ${p.duels.wins} · ничьи ${p.duels.draws} · поражения ${p.duels.losses}`} /></Card>
       </div>
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[1.6fr_1fr]">

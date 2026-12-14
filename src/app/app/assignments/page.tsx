@@ -1,10 +1,10 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { ClipboardList } from 'lucide-react';
+import { ClipboardList, AlertCircle, CheckCircle2, Clock } from 'lucide-react';
 import { pageCtx } from '@/server/page';
 import { myAssignments, STATUS_LABELS, type SubmissionStatus } from '@/server/domain/assignments';
 import { podsForActor } from '@/server/domain/pods';
-import { EmptyState, PageHeader, SubmissionBadge } from '@/components/ui';
+import { EmptyState, PageHeader, SubmissionBadge, Card, Stat } from '@/components/ui';
 import { LinkTabs } from '@/components/client';
 import { formatDateTime, relativeFromNow } from '@/lib/time';
 
@@ -32,7 +32,12 @@ export default async function AssignmentsPage({ searchParams }: PageProps<'/app/
 
   return (
     <>
-      <PageHeader title="Задания" description="Задания, выданные вам в Pod. Статус считается по серверному времени (Астана, UTC+5)." />
+      <PageHeader title="Задания" description="Отслеживайте сроки и выполненные задания своего Pod." />
+      <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <Card><Stat icon={Clock} label="К выполнению" value={scoped.filter(a=>a.status==='pending').length}/></Card>
+        <Card><Stat icon={AlertCircle} label="Просрочено" value={scoped.filter(a=>a.status==='overdue').length}/></Card>
+        <Card><Stat icon={CheckCircle2} label="Сдано" value={counts.done}/></Card>
+      </div>
       {pods.length > 1 ? (
         <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Фильтр по Pod">
           <Link href={`/app/assignments?status=${filter.value}`} className={`chip ${!pod ? 'chip-on' : ''}`} aria-current={!pod ? 'true' : undefined}>Все Pod</Link>
@@ -43,13 +48,13 @@ export default async function AssignmentsPage({ searchParams }: PageProps<'/app/
       ) : null}
       <LinkTabs param="status" tabs={FILTERS.map((f) => ({ value: f.value, label: <>{f.label} <span className="tabular ml-1 text-xs text-subtle">{counts[f.value]}</span></>, href: q(f.value) }))} />
       {list.length ? (
-        <div className="card overflow-hidden">
+        <div className="card overflow-x-auto">
           <table className="table">
             <caption className="sr-only">Задания: {filter.label.toLowerCase()}</caption>
             <thead><tr><th scope="col">Задание</th><th scope="col" className="hidden sm:table-cell">Pod</th><th scope="col">Срок</th><th scope="col">Статус</th></tr></thead>
             <tbody>
               {list.map((a) => (
-                <tr key={a.id}>
+                <tr key={a.id} className={a.status==='overdue'?'bg-danger-soft/25':undefined}>
                   <td><Link href={`/app/assignments/${a.id}`} className="font-semibold text-ink hover:text-forest">{a.title}</Link><span className="block text-xs text-subtle sm:hidden">{a.podName}</span></td>
                   <td className="hidden text-muted sm:table-cell">{a.podName}</td>
                   <td className="tabular whitespace-nowrap text-sm">{formatDateTime(a.dueAt)}<span className="block text-xs text-subtle">{a.status === 'pending' ? relativeFromNow(a.dueAt) : STATUS_LABELS[a.status]}</span></td>

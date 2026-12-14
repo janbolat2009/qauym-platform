@@ -75,7 +75,7 @@ export default async function CalendarPage({ searchParams }: PageProps<'/app/cal
 
   return (
     <>
-      <PageHeader title="Календарь" description="Встречи, сроки и личные события." actions={<Link className="btn btn-primary" href="/app/calendar/personal">Создать событие</Link>} />
+      <PageHeader title="Календарь" description="Встречи, сроки и личные события." actions={<Link className="btn btn-primary" href="/app/calendar/personal">＋ Создать событие</Link>} />
       <LinkTabs param="view" layoutId="cal-view" tabs={[
         { value: 'month', label: 'Месяц', href: href({ view: 'month' }) },
         { value: 'week', label: 'Неделя', href: href({ view: 'week' }) },
@@ -106,11 +106,11 @@ export default async function CalendarPage({ searchParams }: PageProps<'/app/cal
               {WEEK_HEAD.map((d,i) => <div key={d} className={clsx('px-3 py-2 text-sm font-semibold',i>=5?'bg-mist text-forest':'text-subtle')}>{d}</div>)}
             </div>
             <div className="grid grid-cols-7">
-              {days.map((d) => {
+              {days.map((d, i) => {
                 const list = byDay.get(d) ?? [];
                 const inMonth = d.slice(0, 7) === monthFirst.slice(0, 7);
                 return (
-                  <div key={d} className={clsx('min-h-28 border-b border-r border-line p-1.5 [&:nth-child(7n)]:border-r-0', !inMonth && 'bg-ivory/60')}>
+                  <div key={d} className={clsx('min-h-28 border-b border-r border-line p-2 [&:nth-child(7n)]:border-r-0', i%7>=5 && 'bg-mist-soft/45', !inMonth && 'opacity-65', d===today && 'ring-1 ring-inset ring-forest/40')}>
                     <div className={clsx('tabular mb-1 grid size-7 place-items-center rounded-full text-xs font-semibold', d === today ? 'bg-forest text-white' : inMonth ? 'text-ink' : 'text-subtle/70')}>
                       {Number(d.slice(8))}
                     </div>

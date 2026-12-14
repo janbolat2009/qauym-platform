@@ -1,12 +1,12 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { Users } from 'lucide-react';
+import { Users, ClipboardList, MessageCircleQuestion, ArrowUpRight, CalendarCheck } from 'lucide-react';
 import { pageCtx } from '@/server/page';
 import { podsForActor } from '@/server/domain/pods';
 import { currentCycle } from '@/server/domain/reports';
 import { isOps } from '@/server/authz';
-import { Badge, EmptyState, ExamBadge, PageHeader } from '@/components/ui';
+import { Badge, EmptyState, ExamBadge, PageHeader, Card, Stat } from '@/components/ui';
 import { formatDateTime, plural } from '@/lib/time';
 
 export const metadata: Metadata = { title: 'Рабочее пространство ментора' };
@@ -37,6 +37,12 @@ export default async function MentorHome() {
   return (
     <>
       <PageHeader title="Рабочее пространство" description={ops ? 'Вы видите все активные Pod как Operations.' : 'Pod, которые вы ведёте как ментор.'} />
+      <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <Card><Stat icon={Users} label="Активные Pod" value={pods.length}/></Card>
+        <Card><Stat icon={ClipboardList} label="Открытые задания" value={counts.reduce((sum,x)=>sum+Number(x.open_asg),0)}/></Card>
+        <Card><Stat icon={MessageCircleQuestion} label="Запросы помощи" value={counts.reduce((sum,x)=>sum+Number(x.help),0)}/></Card>
+        <Card><Stat icon={CalendarCheck} label="Встречи без отметок" value={counts.reduce((sum,x)=>sum+Number(x.unmarked),0)}/></Card>
+      </div>
       {cycle ? <p className="mb-5 rounded-2xl bg-mist-soft/70 px-4 py-3 text-sm">Идёт сбор недельных отчётов: срок — {formatDateTime(cycle.due_at)} (Астана).</p> : null}
       {pods.length ? (
         <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -54,6 +60,7 @@ export default async function MentorHome() {
                     <div className="rounded-xl bg-mist-soft/60 p-2"><dt className="text-[0.68rem] text-subtle">Открытых заданий</dt><dd className="tabular font-display text-lg font-extrabold">{x?.open_asg ?? 0}</dd></div>
                     <div className="rounded-xl bg-mist-soft/60 p-2"><dt className="text-[0.68rem] text-subtle">Не отмечены</dt><dd className="tabular font-display text-lg font-extrabold">{x?.unmarked ?? 0}</dd></div>
                   </dl>
+                  <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-sm font-semibold text-forest">Управлять Pod <ArrowUpRight className="size-4" aria-hidden /></div>
                 </Link>
               </li>
             );

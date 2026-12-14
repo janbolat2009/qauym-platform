@@ -22,9 +22,9 @@ export default async function SettingsPage() {
   const lang=(await cookies()).get('kaum_language')?.value??'ru';
   const telegram = !actor.isDemo && telegramEnabled() ? await telegramLinkState(db, actor) : null;
   return (
-    <div className="mx-auto max-w-2xl">
-      <PageHeader title="Настройки профиля" />
-      <Card className="mb-5 flex items-center gap-4">
+    <div className="mx-auto max-w-3xl">
+      <PageHeader title="Настройки профиля" description="Личные данные, язык, аккаунты и уведомления." />
+      <Card className="workspace-thumbnail mb-5 flex items-center gap-4">
         <Avatar name={p.display_name} url={p.avatar_url} size={56} />
         <div className="min-w-0">
           <p className="font-semibold">{p.display_name}</p>
@@ -43,8 +43,8 @@ export default async function SettingsPage() {
       <Card className="mb-5">
         <h2 className="text-lg">Подключённые аккаунты</h2>
         {actor.isDemo?<p className="text-muted">Привязка доступна в настоящем профиле.</p>:<>
-          <div className="mt-3 flex items-center justify-between"><span>Google · {p.google_sub?'подключён':'не подключён'}</span>{p.google_sub&&p.discord_id?<ActionForm action={unlinkAccountAction.bind(null,'google')}><SubmitButton className="btn btn-secondary">Отвязать</SubmitButton></ActionForm>:!p.google_sub&&googleConfigured()?<Link className="btn btn-secondary" href="/api/auth/google/start?link=1">Подключить</Link>:null}</div>
-          <div className="mt-3 flex items-center justify-between"><span>Discord · {p.discord_id?'подключён':'не подключён'}</span>{p.discord_id&&p.google_sub?<ActionForm action={unlinkAccountAction.bind(null,'discord')}><SubmitButton className="btn btn-secondary">Отвязать</SubmitButton></ActionForm>:!p.discord_id&&discordConfigured()?<Link className="btn btn-secondary" href="/api/auth/discord/start?link=1">Подключить</Link>:null}</div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3"><span className="flex items-center gap-2"><strong>Google</strong><Badge tone={p.google_sub?'success':'neutral'}>{p.google_sub?'Подключён':'Не подключён'}</Badge></span>{p.google_sub&&p.discord_id?<ActionForm action={unlinkAccountAction.bind(null,'google')}><SubmitButton className="btn btn-secondary">Отвязать</SubmitButton></ActionForm>:!p.google_sub&&googleConfigured()?<Link className="btn btn-secondary" href="/api/auth/google/start?link=1">Подключить</Link>:null}</div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3"><span className="flex items-center gap-2"><strong>Discord</strong><Badge tone={p.discord_id?'success':'neutral'}>{p.discord_id?'Подключён':'Не подключён'}</Badge></span>{p.discord_id&&p.google_sub?<ActionForm action={unlinkAccountAction.bind(null,'discord')}><SubmitButton className="btn btn-secondary">Отвязать</SubmitButton></ActionForm>:!p.discord_id&&discordConfigured()?<Link className="btn btn-secondary" href="/api/auth/discord/start?link=1">Подключить</Link>:null}</div>
         </>}
       </Card>
       {telegram && <Card className="mb-5">

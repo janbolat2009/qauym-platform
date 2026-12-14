@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { Users } from 'lucide-react';
+import { Users, ArrowUpRight } from 'lucide-react';
 import { pageCtx } from '@/server/page';
 import { podsForActor } from '@/server/domain/pods';
 import { Avatar, Badge, EmptyState, ExamBadge, PageHeader } from '@/components/ui';
@@ -24,6 +24,10 @@ export default async function PodsPage() {
           {pods.map((p) => (
             <li key={p.id}>
               <Link href={`/app/pods/${p.id}`} className="card card-pad group flex h-full flex-col transition-shadow duration-150 hover:shadow-lift">
+                <div className="workspace-thumbnail -mx-3 -mt-3 mb-4 flex min-h-24 items-center justify-between gap-3 rounded-xl p-4">
+                  <span className="font-display text-4xl font-extrabold tracking-tight">{p.exam}</span>
+                  <Users className="size-9 opacity-60" aria-hidden />
+                </div>
                 <div className="flex items-center justify-between gap-2">
                   <ExamBadge exam={p.exam} />
                   {p.myRole === 'mentor' ? <Badge tone="dark">Вы ментор</Badge> : p.archived ? <Badge tone="neutral">Архив</Badge> : null}
@@ -36,6 +40,7 @@ export default async function PodsPage() {
                   ) : <span className="text-subtle">Ментор не назначен</span>}
                   <span className="tabular shrink-0 text-subtle">{p.memberCount} {plural(p.memberCount, 'участник', 'участника', 'участников')}</span>
                 </div>
+                <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-sm font-semibold text-forest">Открыть Pod <ArrowUpRight className="size-4" aria-hidden /></div>
               </Link>
             </li>
           ))}

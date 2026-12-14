@@ -12,7 +12,7 @@ import {
 import type { NavGroup, NavIcon, NavItem } from '@/server/nav';
 import { Logo } from './brand';
 import { logoutAction,changeLanguageAction } from '@/app/actions/auth';
-import { translate,type Language } from '@/lib/interface-language';
+import { type Language } from '@/lib/interface-language';
 
 const ICONS: Record<NavIcon, typeof Home> = {
   home: Home, pods: Users, calendar: CalendarDays, assignments: ClipboardList, lessons: BookOpen, practice: Target,
@@ -22,6 +22,7 @@ const ICONS: Record<NavIcon, typeof Home> = {
 };
 
 function isActive(pathname: string, href: string) {
+  href = href.split('?')[0];
   if (href === '/app') return pathname === '/app';
   return pathname === href || pathname.startsWith(href + '/');
 }
@@ -37,9 +38,9 @@ function SideLink({ item, pathname, onNavigate }: { item: NavItem; pathname: str
   return (
     <Link href={item.href} onClick={onNavigate} aria-current={on ? 'page' : undefined}
       className={clsx('group relative flex min-h-10 items-center gap-3 rounded-xl px-3 text-[0.88rem] font-medium transition-colors duration-150',
-        on ? 'bg-ivory/12 text-ivory' : 'text-ivory/75 hover:bg-ivory/8 hover:text-ivory')}>
-      {on ? <span aria-hidden className="absolute -left-3 top-2 bottom-2 w-1 rounded-r-full bg-mint" /> : null}
-      <Icon className={clsx('size-[18px] shrink-0', on ? 'text-mint' : 'text-ivory/60 group-hover:text-ivory/90')} aria-hidden />
+        on ? 'bg-mist-soft text-forest font-semibold' : 'text-muted hover:bg-mist-soft/60 hover:text-forest')}>
+      {on ? <span aria-hidden className="absolute -left-3 top-2 bottom-2 w-1 rounded-r-full bg-forest" /> : null}
+      <Icon className={clsx('size-[18px] shrink-0', on ? 'text-forest' : 'text-subtle group-hover:text-forest')} aria-hidden />
       <span className="truncate">{item.label}</span>
       <NavigationPending />
     </Link>
@@ -52,14 +53,14 @@ function NavContent({ groups, footer, pathname, onNavigate }: { groups: NavGroup
       <nav aria-label="Разделы кабинета" className="flex-1 overflow-y-auto px-3 pb-4">
         {groups.map((g) => (
           <div key={g.label} className="mt-5 first:mt-2">
-            <div className="mb-1.5 px-3 text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-ivory/50">{g.label}</div>
+            <div className="mb-1.5 px-3 text-[0.72rem] font-semibold text-subtle">{g.label}</div>
             <ul className="grid gap-0.5">
               {g.items.map((i) => <li key={i.href}><SideLink item={i} pathname={pathname} onNavigate={onNavigate} /></li>)}
             </ul>
           </div>
         ))}
       </nav>
-      <div className="border-t border-ivory/10 px-3 py-3">
+      <div className="border-t border-line px-3 py-3">
         <ul className="grid gap-0.5">
           {footer.map((i) => <li key={i.href}><SideLink item={i} pathname={pathname} onNavigate={onNavigate} /></li>)}
         </ul>
@@ -76,11 +77,24 @@ export function AppShell({
   unread: number; isDemo: boolean; children: ReactNode;language:Language;
 }) {
   const pathname = usePathname();
-  const t=(value:string)=>translate(language,value);
   const [drawer, setDrawer] = useState(false);
   const reduce = useReducedMotion();
   const drawerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const launcher = useRef<HTMLDialogElement>(null);
+  const [query, setQuery] = useState('');
+  const shortcuts = [...groups.flatMap(g => g.items), ...footer];
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        if (launcher.current?.open) launcher.current.close();
+        else launcher.current?.showModal();
+      }
+    };
+    document.addEventListener('keydown', keydown);
+    return () => document.removeEventListener('keydown', keydown);
+  }, []);
 
   const [seenPath, setSeenPath] = useState(pathname);
   if (seenPath !== pathname) { setSeenPath(pathname); setDrawer(false); }
@@ -108,12 +122,13 @@ export function AppShell({
   }, [drawer]);
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[252px_1fr]">
+    <div className="workspace-shell min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-full focus:bg-forest focus:px-4 focus:py-2 focus:text-white">К содержанию</a>
 
       {/* Desktop sidebar */}
-      <aside className="on-dark sticky top-0 hidden h-dvh flex-col bg-forest-deep lg:flex">
-        <div className="px-6 pb-2 pt-6"><Link href="/app" aria-label="Обзор"><Logo tone="light" size="sm" /></Link></div>
+      <aside className="workspace-sidebar sticky top-0 hidden h-dvh flex-col lg:flex">
+        <div className="px-6 pb-2 pt-6"><Link href="/app" aria-label="Обзор"><Logo size="sm" /></Link></div>
+        <div className="mx-3 mt-4 flex items-center gap-3 rounded-xl border border-line bg-mist-soft/40 px-3 py-2.5"><span className="grid size-8 shrink-0 place-items-center rounded-lg bg-forest text-white"><GraduationCap className="size-4" aria-hidden /></span><div className="min-w-0"><p className="truncate text-xs font-semibold">Study Pod</p><p className="truncate text-[0.7rem] text-subtle">{user.roleLabel}</p></div></div>
         <NavContent groups={groups} footer={footer} pathname={pathname} />
       </aside>
 
@@ -123,17 +138,14 @@ export function AppShell({
             Демонстрация · все люди и данные вымышлены · реальные роли и данные недоступны
           </div>
         ) : null}
-        <header className="sticky top-0 z-30 border-b border-line/80 bg-ivory/85 backdrop-blur-md">
-          <div className="mx-auto flex h-14 max-w-[1200px] items-center gap-3 px-4 sm:px-6 lg:h-16 lg:px-8">
+        <header className="sticky top-0 z-30 border-b border-line/80 bg-white/90 backdrop-blur-md">
+          <div className="mx-auto flex h-14 max-w-[1320px] items-center gap-3 px-4 sm:px-6 lg:h-16 lg:px-8">
             <Link href="/app" className="lg:hidden" aria-label="Обзор"><Logo size="sm" /></Link>
-            <form action="/app/search" role="search" className="relative hidden max-w-sm flex-1 md:block">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle" aria-hidden />
-              <label htmlFor="top-search" className="sr-only">{t('Поиск по урокам и вопросам')}</label>
-              <input id="top-search" name="q" type="search" placeholder={t('Поиск по урокам и вопросам')} className="input !min-h-10 !rounded-full !pl-9 text-sm" />
-            </form>
+            <button type="button" onClick={() => launcher.current?.showModal()} className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm text-subtle md:max-w-sm">
+              <Search className="size-4 shrink-0" aria-hidden /><span className="truncate">{language === 'en' ? 'Search or jump to…' : language === 'kz' ? 'Іздеу…' : 'Поиск и переход…'}</span><kbd className="ml-auto hidden rounded border border-line px-1.5 text-xs md:block">Ctrl K</kbd>
+            </button>
             <div className="ml-auto flex items-center gap-1">
               <label className="sr-only" htmlFor="header-language">Language</label><select id="header-language" className="rounded-lg border border-line bg-surface px-2 py-2 text-sm" value={language} onChange={e=>{const fd=new FormData();fd.set('lang',e.target.value);void changeLanguageAction(fd);}}><option value="en">EN</option><option value="ru">RU</option><option value="kz">KZ</option></select>
-              <Link href="/app/search" className="btn btn-ghost !px-2.5 md:hidden" aria-label="Поиск"><Search className="size-5" aria-hidden /></Link>
               <Link href="/app/notifications" className="btn btn-ghost relative !px-2.5" aria-label={unread ? `Уведомления: ${unread} новых` : 'Уведомления'}>
                 <Bell className="size-5" aria-hidden />
                 {unread ? <span className="tabular absolute right-1 top-1.5 grid min-w-4 place-items-center rounded-full bg-danger px-1 text-[0.62rem] font-bold leading-4 text-white">{unread > 9 ? '9+' : unread}</span> : null}
@@ -154,14 +166,25 @@ export function AppShell({
           </div>
         </header>
 
-        <main id="main" className="mx-auto max-w-[1200px] px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-16 lg:pt-8">
+        <main id="main" className="mx-auto max-w-[1320px] px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-16 lg:pt-8">
           {children}
         </main>
       </div>
 
+      <dialog ref={launcher} onClose={() => setQuery('')} className="workspace-launcher fixed inset-0 m-auto max-h-[75dvh] w-[min(92vw,540px)] overflow-auto rounded-2xl border border-line bg-white p-0 shadow-lift" aria-label={language === 'en' ? 'Quick navigation' : language === 'kz' ? 'Жылдам өту' : 'Быстрый переход'}>
+        <form action="/app/search" onSubmit={() => launcher.current?.close()} className="flex items-center gap-3 border-b border-line p-4">
+          <Search className="size-5 text-forest" aria-hidden />
+          <input name="q" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={language === 'en' ? 'Search lessons or pages' : language === 'kz' ? 'Сабақтар мен беттер' : 'Уроки, вопросы или разделы'} className="min-w-0 flex-1 bg-transparent text-sm outline-none" aria-label={language === 'en' ? 'Search' : language === 'kz' ? 'Іздеу' : 'Поиск'} />
+          <button type="button" onClick={() => launcher.current?.close()} className="btn btn-ghost btn-sm !px-2" aria-label="Close"><X className="size-4" /></button>
+        </form>
+        <div className="grid gap-1 p-3">
+          {shortcuts.filter(i => !query || i.label.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(i => { const Icon = ICONS[i.icon]; return <Link key={i.href} href={i.href} onClick={() => launcher.current?.close()} className="workspace-row flex items-center gap-3 px-3 py-2.5 text-sm"><Icon className="size-4 text-forest" aria-hidden />{i.label}</Link>; })}
+          {query.trim() && <Link href={'/app/search?q='+encodeURIComponent(query.trim())} onClick={() => launcher.current?.close()} className="workspace-row flex items-center gap-3 border-t border-line px-3 py-3 text-sm font-semibold text-forest"><Search className="size-4" aria-hidden />{language === 'en' ? 'Search content' : language === 'kz' ? 'Материалдарды іздеу' : 'Искать в материалах'}</Link>}
+        </div>
+      </dialog>
       {/* Mobile bottom navigation */}
       <nav aria-label="Основная навигация" className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 backdrop-blur-md lg:hidden">
-        <ul className="mx-auto grid max-w-lg grid-cols-5">
+        <ul className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: "repeat(" + (mobile.length+1) + ", minmax(0, 1fr))" }}>
           {mobile.map((i) => {
             const Icon = ICONS[i.icon];
             const on = i.href === '/app/prepare'
@@ -194,21 +217,21 @@ export function AppShell({
           <motion.div className="fixed inset-0 z-50 lg:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.22 }}>
             <button type="button" aria-label="Закрыть меню" className="absolute inset-0 bg-ink/45" onClick={() => setDrawer(false)} tabIndex={-1} />
             <motion.div id="more-drawer" ref={drawerRef} role="dialog" aria-modal="true" aria-label="Все разделы"
-              className="on-dark absolute inset-y-0 right-0 flex w-[min(86vw,320px)] flex-col bg-forest-deep pb-safe"
+              className="workspace-sidebar absolute inset-y-0 right-0 flex w-[min(86vw,320px)] flex-col pb-safe"
               initial={{ x: reduce ? 0 : '100%' }} animate={{ x: 0 }} exit={{ x: reduce ? 0 : '100%' }}
               transition={{ type: 'tween', duration: reduce ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}>
               <div className="flex items-center justify-between px-5 pt-5">
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold text-ivory">{user.name}</div>
-                  <div className="truncate text-xs text-ivory/65">{user.roleLabel}</div>
+                  <div className="truncate text-sm font-semibold text-ink">{user.name}</div>
+                  <div className="truncate text-xs text-subtle">{user.roleLabel}</div>
                 </div>
-                <button type="button" onClick={() => setDrawer(false)} className="btn btn-ghost !px-2 text-ivory hover:!bg-ivory/10" aria-label="Закрыть меню">
+                <button type="button" onClick={() => setDrawer(false)} className="btn btn-ghost !px-2 text-forest hover:!bg-mist-soft" aria-label="Закрыть меню">
                   <X className="size-5" aria-hidden />
                 </button>
               </div>
               <NavContent groups={groups} footer={footer} pathname={pathname} onNavigate={() => setDrawer(false)} />
-              <form action={logoutAction} className="border-t border-ivory/10 px-3 py-3">
-                <button className="flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-[0.88rem] font-medium text-ivory/80 hover:bg-ivory/8">
+              <form action={logoutAction} className="border-t border-line px-3 py-3">
+                <button className="flex min-h-10 w-full items-center gap-3 rounded-xl px-3 text-[0.88rem] font-medium text-muted hover:bg-mist-soft">
                   <LogOut className="size-[18px]" aria-hidden /> Выйти
                 </button>
               </form>

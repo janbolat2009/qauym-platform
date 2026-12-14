@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { BookA, Sparkles, Target } from 'lucide-react';
+import { ArrowUpRight, BookA, Sparkles, Target, RotateCcw, Layers, Swords, Trophy } from 'lucide-react';
 import { pageCtx } from '@/server/page';
 import { mistakes, dailyQuestion, openDraw, practiceFilters, practiceUsage, wordOfTheDay } from '@/server/domain/practice';
 import { EXAMS, type Exam } from '@/server/authz';
@@ -24,8 +24,15 @@ export default async function PracticePage({ searchParams }: PageProps<'/app/pra
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap gap-2"><Link className="btn btn-secondary" href="/app/practice/review">Повторение ошибок</Link><Link className="btn btn-secondary" href="/app/practice/flashcards">Флеш-карты</Link><Link className="btn btn-secondary" href="/app/duels">Дуэли</Link><Link className="btn btn-secondary" href="/app/leaderboard">Рейтинг моего Pod</Link></div>
-      <PageHeader title="Практика" description="Вопрос дня, случайная практика (5 ответов в день) и слово дня. Правильный ответ показывается только после вашего ответа." />
+      <PageHeader title="Практика" description="Выберите способ подготовки и работайте над ошибками." />
+      <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {[
+          { href:'/app/practice/review', title:'Повторение ошибок', icon:RotateCcw, detail:history.length ? String(history.length) : 'Review' },
+          { href:'/app/practice/flashcards', title:'Флеш-карты', icon:Layers, detail:'Словарь' },
+          { href:'/app/duels', title:'Дуэли', icon:Swords, detail:'Внутри Pod' },
+          { href:'/app/leaderboard', title:'Рейтинг Pod', icon:Trophy, detail:'Моя группа' },
+        ].map(({href,title,icon:Icon,detail})=><Link key={href} href={href} className="card group flex min-h-28 flex-col p-4"><div className="flex items-center justify-between"><span className="grid size-9 place-items-center rounded-lg bg-mist-soft text-forest"><Icon className="size-5" aria-hidden /></span><ArrowUpRight className="size-4 text-subtle group-hover:text-forest" aria-hidden /></div><strong className="mt-3 text-sm">{title}</strong><span className="text-xs text-subtle">{detail}</span></Link>)}
+      </div>
       <div className="grid gap-5 xl:grid-cols-[1.4fr_1fr]">
         <div className="grid content-start gap-5">
           <Card as="section" aria-labelledby="daily">
@@ -37,7 +44,7 @@ export default async function PracticePage({ searchParams }: PageProps<'/app/pra
                 </div>
               ) : null}
             </div>
-            <p className="mt-1 text-sm text-muted">Засчитывается только первый ответ. Новый вопрос — каждый день в 00:00 по Астане.</p>
+            <p className="mt-1 text-sm text-muted">Каждый день новый вопрос. Засчитывается первый ответ.</p>
             <div className="mt-5">
               {daily.question && daily.scheduleId ? (
                 <DailyQuestion key={daily.scheduleId} scheduleId={daily.scheduleId} question={daily.question} initialReveal={daily.reveal} />
@@ -47,7 +54,7 @@ export default async function PracticePage({ searchParams }: PageProps<'/app/pra
 
           <Card as="section" aria-labelledby="random-title" id="random">
             <h2 id="random-title" className="flex items-center gap-2 text-lg"><Target className="size-5 text-forest" aria-hidden /> Случайная практика</h2>
-            <p className="mb-4 mt-1 text-sm text-muted">Вопрос выбирает сервер. Пропуск не тратит лимит, ответ — тратит.</p>
+            <p className="mb-4 mt-1 text-sm text-muted">Осталось ответов сегодня: {usage.remaining} из {usage.limit}. Пропуск не расходует лимит.</p>
             {practiceExams.length ? (
               <RandomPractice initialDraw={draw} remaining={usage.remaining} limit={usage.limit} exams={practiceExams} filters={filters} defaultExam={practiceExams[0]} />
             ) : <EmptyState className="!py-8" title="Банк практики пока пуст" />}
@@ -55,7 +62,7 @@ export default async function PracticePage({ searchParams }: PageProps<'/app/pra
         </div>
 
         <div className="grid content-start gap-5">
-          <Card as="section" aria-labelledby="word" className="relative overflow-hidden">
+          <Card as="section" aria-labelledby="word" className="workspace-thumbnail relative overflow-hidden">
             <h2 id="word" className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-subtle"><BookA className="size-4 text-forest" aria-hidden /> Слово дня</h2>
             {word ? (
               <>
