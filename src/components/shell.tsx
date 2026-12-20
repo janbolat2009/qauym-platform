@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import Link, { useLinkStatus } from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useDragControls, useReducedMotion } from 'motion/react';
 import clsx from 'clsx';
 import {
   Bell, BookOpen, Building2, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsUpDown, ClipboardList, FolderKanban,
@@ -13,8 +13,9 @@ import {
 import type { NavGroup, NavIcon, NavItem } from '@/server/nav';
 import type { Workspace } from '@/server/authz';
 import { Logo, Mark } from './brand';
-import { logoutAction, changeLanguageAction, markNotificationsReadAction } from '@/app/actions/auth';
-import type { Language } from '@/lib/interface-language';
+import { logoutAction, markNotificationsReadAction } from '@/app/actions/auth';
+import { translate, type Language } from '@/lib/interface-language';
+import { LanguagePicker } from './language-picker';
 
 const ICONS: Record<NavIcon, typeof Home> = {
   home: Home, pods: Users, calendar: CalendarDays, assignments: ClipboardList, lessons: BookOpen, practice: Target,
@@ -37,9 +38,35 @@ function activeHref(pathname: string, items: NavItem[]) {
   return items.filter((i) => isActive(pathname, i.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
 }
 
+function trapDialogFocus(event: ReactKeyboardEvent<HTMLDialogElement>) {
+  if (event.key !== 'Tab') return;
+  const controls = event.currentTarget.querySelectorAll<HTMLElement>('a[href], button:not([disabled])');
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last?.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first?.focus();
+  }
+}
+
 function NavigationPending() {
   const { pending } = useLinkStatus();
   return <Loader2 aria-hidden className={clsx('ml-auto size-3.5 shrink-0 motion-safe:animate-spin', pending ? 'opacity-70' : 'opacity-0')} />;
+}
+
+function MobileNavIcon({ icon: Icon, active }: { icon: typeof Home; active: boolean }) {
+  const { pending } = useLinkStatus();
+  const reduce = useReducedMotion();
+  return <motion.span className="grid place-items-center" key={active ? 'active' : 'idle'}
+    initial={reduce || !active ? false : { y: 3, scale: 0.82 }}
+    animate={{ y: 0, scale: 1 }}
+    transition={{ duration: reduce ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+    aria-busy={pending}>
+    {pending ? <Loader2 className="size-5 motion-safe:animate-spin" aria-hidden /> : <Icon className="size-5" aria-hidden />}
+  </motion.span>;
 }
 
 function Initials({ name, url, size = 32 }: { name: string; url: string | null; size?: number }) {
@@ -93,7 +120,7 @@ function currentWorkspace(pathname: string, list: Workspace[]) {
   return list.filter((w) => w.href !== '/app' && isActive(pathname, w.href)).sort((a, b) => b.href.length - a.href.length)[0] ?? list[0];
 }
 
-function WorkspaceSwitcher({ list, pathname, onNavigate, compact = false }: { list: Workspace[]; pathname: string; onNavigate?: () => void; compact?: boolean }) {
+function WorkspaceSwitcher({ list, pathname, language, compact = false }: { list: Workspace[]; pathname: string; language: Language; compact?: boolean }) {
   const { open, setOpen, ref: menuRef, trigger } = usePopover();
   const reduce = useReducedMotion();
   const id = useId();
@@ -129,11 +156,11 @@ function WorkspaceSwitcher({ list, pathname, onNavigate, compact = false }: { li
           <motion.div ref={menuRef} id={id} {...menuMotion(reduce)} style={{ transformOrigin: 'top' }}
             className={clsx('absolute z-50 overflow-hidden rounded-xl border border-line bg-surface p-1.5 text-ink shadow-[var(--shadow-lift)]',
               compact ? 'left-full top-0 ml-2 w-64' : 'inset-x-0 top-full mt-1')}>
-            <p className="px-2.5 pb-1 pt-1.5 text-xs font-semibold text-subtle">Рабочие области</p>
+            <p className="px-2.5 pb-1 pt-1.5 text-xs font-semibold text-subtle">{translate(language, 'Рабочие области')}</p>
             <ul>
               {list.map((w) => (
                 <li key={w.key}>
-                  <Link href={w.href} onClick={() => { setOpen(false); onNavigate?.(); }} aria-current={w.key === current.key ? 'page' : undefined}
+                  <Link href={w.href} onClick={() => { setOpen(false); }} aria-current={w.key === current.key ? 'page' : undefined}
                     className="flex min-h-11 items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-mist-soft">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold">{w.label}</span>
@@ -152,7 +179,7 @@ function WorkspaceSwitcher({ list, pathname, onNavigate, compact = false }: { li
 }
 
 // ───────────── Sidebar navigation ─────────────
-function NavContent({ groups, pathname, onNavigate, compact = false }: { groups: NavGroup[]; pathname: string; onNavigate?: () => void; compact?: boolean }) {
+function NavContent({ groups, pathname, compact = false }: { groups: NavGroup[]; pathname: string; compact?: boolean }) {
   const active = activeHref(pathname, groups.flatMap((g) => g.items));
   return (
     <nav aria-label="Разделы" className={clsx('flex-1 overflow-y-auto pb-4', compact ? 'px-2' : 'px-3')}>
@@ -165,7 +192,7 @@ function NavContent({ groups, pathname, onNavigate, compact = false }: { groups:
               const on = item.href === active;
               return (
                 <li key={item.href}>
-                  <Link href={item.href} onClick={onNavigate} aria-current={on ? 'page' : undefined}
+                  <Link href={item.href} prefetch={true} aria-current={on ? 'page' : undefined}
                     title={compact ? item.label : undefined} aria-label={compact ? item.label : undefined}
                     className={clsx('group flex min-h-10 items-center rounded-lg text-sm transition-colors duration-150',
                       compact ? 'justify-center' : 'gap-3 px-3',
@@ -187,21 +214,11 @@ function UserMenu({ user, footer, language, compact = false }: { user: ShellUser
   const { open, setOpen, ref: menuRef, trigger } = usePopover();
   const reduce = useReducedMotion();
   const id = useId();
-  const router = useRouter();
-  const [pending, setPending] = useState<string | null>(null);
-  const setLanguage = async (lang: string) => {
-    setPending(lang);
-    const fd = new FormData();
-    fd.set('lang', lang);
-    await changeLanguageAction(fd);
-    setPending(null);
-    router.refresh();
-  };
   return (
     <div className="relative">
       <button ref={trigger} type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id}
         aria-label={compact ? `${user.name}, меню профиля` : undefined} title={compact ? user.name : undefined}
-        className={clsx('flex w-full items-center rounded-lg text-left transition-colors duration-150 hover:bg-white/8', compact ? 'justify-center py-2' : 'gap-3 px-2.5 py-2')}>
+        className={clsx('workspace-control flex w-full items-center rounded-lg text-left transition-colors duration-150 hover:bg-white/8', compact ? 'justify-center py-2' : 'gap-3 px-2.5 py-2')}>
         <Initials name={user.name} url={user.avatarUrl} />
         {compact ? null : (
           <>
@@ -220,7 +237,7 @@ function UserMenu({ user, footer, language, compact = false }: { user: ShellUser
               compact ? 'bottom-0 left-full ml-2 w-64' : 'inset-x-0 bottom-full mb-1')}>
             {user.roles.length > 1 ? (
               <div className="border-b border-line px-2.5 pb-2 pt-1.5">
-                <p className="text-xs font-semibold text-subtle">Ваши роли</p>
+                <p className="text-xs font-semibold text-subtle">{translate(language, 'Ваши роли')}</p>
                 <ul className="mt-1 grid gap-0.5 text-sm">{user.roles.map((r) => <li key={r} className="truncate">{r}</li>)}</ul>
               </div>
             ) : null}
@@ -236,18 +253,10 @@ function UserMenu({ user, footer, language, compact = false }: { user: ShellUser
                 );
               })}
             </ul>
-            <div className="border-t border-line px-2.5 py-2">
-              <p className="mb-1.5 text-xs font-semibold text-subtle" id={`${id}-lang`}>Язык интерфейса</p>
-              <div className="grid grid-cols-3 gap-1" role="group" aria-labelledby={`${id}-lang`}>
-                {([['ru', 'Рус'], ['kz', 'Қаз'], ['en', 'Eng']] as const).map(([l, label]) => (
-                  <button key={l} type="button" onClick={() => setLanguage(l)} aria-pressed={language === l} disabled={pending !== null}
-                    className="chip justify-center !min-h-9">{pending === l ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : label}</button>
-                ))}
-              </div>
-            </div>
+            <div className="border-t border-line px-2.5 py-2"><LanguagePicker language={language} /></div>
             <form action={logoutAction} className="border-t border-line pt-1">
               <button className="flex min-h-10 w-full items-center gap-3 rounded-lg px-2.5 text-sm text-danger hover:bg-danger-soft">
-                <LogOut className="size-4" aria-hidden /> Выйти
+                <LogOut className="size-4" aria-hidden /> {translate(language, 'Выйти')}
               </button>
             </form>
           </motion.div>
@@ -270,12 +279,12 @@ const SEGMENTS: Record<string, string> = {
   tech_staff: 'Tech and Staff', duels: 'Дуэли', leaderboard: 'Рейтинг', tickets: 'Обращения',
 };
 
-function Breadcrumbs({ pathname }: { pathname: string }) {
+function Breadcrumbs({ pathname, language }: { pathname: string; language: Language }) {
   const parts = pathname.split('/').filter(Boolean);
   if (parts.length < 2) return null;
   const crumbs = parts.map((seg, i) => ({
     href: '/' + parts.slice(0, i + 1).join('/'),
-    label: SEGMENTS[seg] ?? (/^[0-9a-f-]{8,}$/i.test(seg) ? 'Подробнее' : decodeURIComponent(seg)),
+    label: translate(language, SEGMENTS[seg] ?? (/^[0-9a-f-]{8,}$/i.test(seg) ? 'Подробнее' : seg)),
   }));
   // /app/departments/events is the Events department, not the generic events section
   if (parts[1] === 'departments' && parts[2] === 'events') crumbs[2].label = 'Events';
@@ -296,76 +305,86 @@ function Breadcrumbs({ pathname }: { pathname: string }) {
 }
 
 // ───────────── Notification center ─────────────
-function formatWhen(iso: string) {
-  const d = new Date(iso);
-  const mins = Math.round((Date.now() - d.getTime()) / 60000);
-  if (mins < 1) return 'только что';
-  if (mins < 60) return `${mins} мин назад`;
-  if (mins < 60 * 24) return `${Math.round(mins / 60)} ч назад`;
-  return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'Asia/Almaty' });
-}
-
-function NotificationCenter({ unread, items }: { unread: number; items: ShellNotification[] }) {
-  const { open, setOpen, ref: menuRef, trigger } = usePopover();
-  const reduce = useReducedMotion();
-  const router = useRouter();
-  const id = useId();
+function NotificationCenter({ unread, items, language }: { unread: number; items: ShellNotification[]; language: Language }) {
+  const t = (value: string) => translate(language, value);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const backdrop = useRef(false);
+  const pathname = usePathname();
   const [marking, setMarking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const close = () => dialog.current?.close();
+  useEffect(() => { dialog.current?.close(); }, [pathname]);
   const markAll = async () => {
     setMarking(true);
-    await markNotificationsReadAction();
-    setMarking(false);
-    router.refresh();
+    setFailed(false);
+    try {
+      await markNotificationsReadAction();
+    } catch {
+      setFailed(true);
+    } finally {
+      setMarking(false);
+    }
   };
+  const date = new Intl.DateTimeFormat(language === 'kz' ? 'kk-KZ' : language === 'en' ? 'en-GB' : 'ru-RU',
+    { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return (
-    <div className="relative">
-      <button ref={trigger} type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id}
-        className="btn btn-ghost relative !min-h-10 !px-2.5" aria-label={unread ? `Уведомления: ${unread} новых` : 'Уведомления'}>
+    <>
+      <button type="button" onClick={() => dialog.current?.showModal()} aria-haspopup="dialog" aria-controls="notification-center"
+        className="btn btn-secondary relative !min-h-10 !px-2.5" aria-label={unread ? `${t('Уведомления')} (${unread})` : t('Уведомления')}>
         <Bell className="size-5" aria-hidden />
-        {unread ? <span className="tabular absolute right-1 top-1 grid min-w-[18px] place-items-center rounded-full bg-gold px-1 text-[0.65rem] font-bold leading-[18px] text-white">{unread > 9 ? '9+' : unread}</span> : null}
+        {unread > 0 && <span className="tabular absolute -right-1 -top-1 grid min-w-4 place-items-center rounded-full bg-forest px-1 text-[0.6rem] font-bold leading-4 text-white">{unread > 9 ? '9+' : unread}</span>}
       </button>
-      <AnimatePresence>
-        {open ? (
-          <motion.div ref={menuRef} id={id} role="dialog" aria-label="Уведомления" {...menuMotion(reduce)} style={{ transformOrigin: 'top right' }}
-            className="fixed inset-x-3 top-16 z-50 overflow-hidden rounded-xl border border-line bg-surface shadow-[var(--shadow-lift)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[380px]">
-            <div className="flex min-h-14 items-center justify-between gap-3 border-b border-line px-4">
-              <h2 className="text-h3">Уведомления</h2>
-              {unread ? (
-                <button type="button" onClick={markAll} disabled={marking} className="btn btn-ghost btn-sm">
-                  {marking ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Check className="size-3.5" aria-hidden />} Прочитать все
-                </button>
-              ) : null}
+      <dialog ref={dialog} id="notification-center" className="mobile-sheet notification-sheet" aria-labelledby="notification-heading"
+        onKeyDown={trapDialogFocus}
+        onPointerDown={(event) => { backdrop.current = event.target === event.currentTarget; }}
+        onClick={(event) => { if (backdrop.current && event.target === event.currentTarget) close(); }}>
+        <div className="flex max-h-[inherit] min-h-0 flex-col">
+          <div className="grid h-6 shrink-0 place-items-center sm:hidden" aria-hidden><span className="h-1 w-9 rounded-full bg-line-strong" /></div>
+          <div className="flex items-center gap-3 border-b border-line px-5 py-4">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-line bg-mist-soft text-forest"><Bell className="size-5" aria-hidden /></span>
+            <div className="min-w-0 flex-1">
+              <h2 id="notification-heading" className="text-h2">{t('Уведомления')}</h2>
+              <p className="text-xs text-subtle">{unread ? `${t('Непрочитанные')}: ${unread}` : t('Всё прочитано')}</p>
             </div>
+            <button type="button" autoFocus className="btn btn-ghost !px-2" onClick={close} aria-label={t('Закрыть меню')}><X className="size-5" aria-hidden /></button>
+          </div>
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-3 py-3">
+            {unread > 0 && <div className="mb-2 flex justify-end px-1">
+              <button type="button" onClick={markAll} disabled={marking} aria-busy={marking} className="btn btn-ghost btn-sm">
+                {marking ? <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}{t('Прочитать все')}
+              </button>
+            </div>}
+            {failed && <p role="alert" className="mb-3 px-2 text-sm text-danger">{t('Не удалось сохранить. Попробуйте снова.')}</p>}
             {items.length ? (
-              <ul className="row-list max-h-[min(60dvh,420px)] overflow-y-auto">
-                {items.map((n) => {
-                  const body = (
-                    <>
-                      <span aria-hidden className={clsx('mt-1.5 size-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-gold')} />
-                      <span className="min-w-0 flex-1">
-                        <span className={clsx('block text-sm', n.read ? 'text-muted' : 'font-semibold text-ink')}>{n.title}</span>
-                        {n.body ? <span className="mt-0.5 line-clamp-2 block text-xs text-subtle">{n.body}</span> : null}
-                        <span className="mt-1 block text-xs text-subtle">{formatWhen(n.created_at)}</span>
-                      </span>
-                    </>
-                  );
-                  return (
-                    <li key={n.id}>
-                      {n.link ? <Link href={n.link} onClick={() => setOpen(false)} className="row-link !items-start">{body}</Link> : <div className="row-link !items-start">{body}</div>}
-                    </li>
-                  );
+              <ul className="grid gap-2">
+                {items.map((item) => {
+                  const content = <>
+                    <span className={clsx('mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg', item.read ? 'bg-ivory text-subtle' : 'bg-mist text-forest')}><Bell className="size-4" aria-hidden /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className={clsx('block wrap-break-word text-sm', item.read ? 'font-medium' : 'font-semibold')}>{item.title}</span>
+                      {item.body && <span className="mt-1 line-clamp-3 block text-xs leading-relaxed text-muted">{item.body}</span>}
+                      <time dateTime={item.created_at} className="mt-2 block text-[0.68rem] text-subtle">{date.format(new Date(item.created_at))}</time>
+                    </span>
+                    {!item.read && <span className="mt-2 size-1.5 shrink-0 rounded-full bg-forest" aria-label={t('Непрочитанные')} />}
+                  </>;
+                  return <li key={item.id} className={clsx('notification-item rounded-xl border', item.read ? 'border-line bg-surface' : 'border-sage bg-mist-soft/40')}>
+                    {item.link ? <Link href={item.link} onNavigate={close} className="flex items-start gap-3 rounded-xl p-3 hover:bg-mist-soft">{content}</Link>
+                      : <div className="flex items-start gap-3 p-3">{content}</div>}
+                  </li>;
                 })}
               </ul>
-            ) : (
-              <p className="px-4 py-8 text-center text-sm text-muted">Пока ничего нет. Здесь появятся задачи, объявления и изменения ролей.</p>
-            )}
-            <Link href="/app/notifications" onClick={() => setOpen(false)} className="block border-t border-line px-4 py-3 text-center text-sm font-semibold text-forest hover:bg-mist-soft">
-              Все уведомления
-            </Link>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-    </div>
+            ) : <div className="px-4 py-9 text-center">
+              <span className="mx-auto mb-4 grid size-16 place-items-center rounded-2xl border border-line-strong bg-ivory text-calm"><Bell className="size-7" strokeWidth={1.5} aria-hidden /></span>
+              <h3 className="text-h3">{t('Новых уведомлений нет.')}</h3>
+              <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-muted">{t('Здесь появятся напоминания о встречах, заданиях и событиях.')}</p>
+            </div>}
+          </div>
+          <div className="notification-footer shrink-0 border-t border-line bg-ivory/60 p-4">
+            <Link href="/app/notifications" onNavigate={close} className="btn btn-secondary w-full">{t('Все уведомления')}<ChevronRight className="size-4" aria-hidden /></Link>
+          </div>
+        </div>
+      </dialog>
+    </>
   );
 }
 
@@ -447,20 +466,91 @@ function CommandPalette({ dialog, shortcuts }: { dialog: RefObject<HTMLDialogEle
   );
 }
 
+function MobileSheet({ dialog, groups, footer, pathname, language }: {
+  dialog: RefObject<HTMLDialogElement | null>; groups: NavGroup[]; footer: NavItem[]; pathname: string; language: Language;
+}) {
+  const reduce = useReducedMotion();
+  const drag = useDragControls();
+  const backdrop = useRef(false);
+  const stillSwipeStart = useRef<number | null>(null);
+  const t = (value: string) => translate(language, value);
+  const close = () => dialog.current?.close();
+  const active = activeHref(pathname, [...groups.flatMap((group) => group.items), ...footer]);
+  return (
+    <dialog ref={dialog} id="more-sheet" className="mobile-sheet lg:hidden" aria-labelledby="more-heading"
+      onKeyDown={trapDialogFocus}
+      onPointerDown={(event) => { backdrop.current = event.target === event.currentTarget; }}
+      onClick={(event) => { if (backdrop.current && event.target === event.currentTarget) close(); }}>
+      <motion.div className="flex max-h-[inherit] min-h-0 flex-col bg-surface"
+        drag={reduce ? false : 'y'} dragControls={drag} dragListener={false} dragSnapToOrigin
+        dragConstraints={{ top: 0, bottom: 128 }} dragElastic={0.08}
+        onDragEnd={(_, info) => { if (info.offset.y > 72 || info.velocity.y > 500) close(); }}>
+        <div className="grid h-7 shrink-0 touch-none cursor-grab place-items-center active:cursor-grabbing"
+          aria-hidden onPointerDown={(event) => {
+            if (!reduce) drag.start(event);
+            else {
+              stillSwipeStart.current = event.clientY;
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }
+          }}
+          onPointerCancel={() => { stillSwipeStart.current = null; }}
+          onPointerUp={(event) => {
+            const start = stillSwipeStart.current;
+            stillSwipeStart.current = null;
+            if (start !== null && event.clientY - start > 72) close();
+          }}>
+          <span className="h-1 w-9 rounded-full bg-line-strong" />
+        </div>
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-line px-4 pb-2 sm:px-5">
+          <h2 id="more-heading" className="text-h2">{t('Ещё')}</h2>
+          <button type="button" autoFocus onClick={close} className="btn btn-ghost !px-3" aria-label={t('Закрыть меню')}>
+            <X className="size-5" aria-hidden />
+          </button>
+        </div>
+        <div className="mobile-sheet-scroll min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5">
+          <nav aria-label={t('Дополнительные разделы')} className="py-4">
+            <ul className="grid grid-cols-3 gap-2">
+              {[...groups.flatMap((group) => group.items), ...footer].map((item) => {
+                const Icon = ICONS[item.icon];
+                return (
+                  <li key={item.href} className="min-w-0">
+                    <Link href={item.href} prefetch={true} onNavigate={close} aria-current={item.href === active ? 'page' : undefined}
+                      className="workspace-control more-tile">
+                      <span className="more-tile-icon"><Icon className="size-6" strokeWidth={1.6} aria-hidden /></span>
+                      <span className="min-w-0 wrap-break-word">{item.label}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+          <div className="py-3"><LanguagePicker language={language} /></div>
+          <form action={logoutAction} className="border-t border-line pt-1">
+            <button className="workspace-control flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-sm font-medium text-danger hover:bg-danger-soft">
+              <LogOut className="size-4" aria-hidden /> {t('Выйти')}
+            </button>
+          </form>
+        </div>
+      </motion.div>
+    </dialog>
+  );
+}
+
 // ───────────── Shell ─────────────
 export function AppShell({ groups, footer, mobile, user, unread, notifications, workspaces, children, language }: {
   groups: NavGroup[]; footer: NavItem[]; mobile: NavItem[]; user: ShellUser; unread: number; notifications: ShellNotification[];
   workspaces: Workspace[]; children: ReactNode; language: Language;
 }) {
   const pathname = usePathname();
-  const [drawer, setDrawer] = useState(false);
   const collapsed = useSidebarCollapsed();
-  const reduce = useReducedMotion();
-  const drawerRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const sheet = useRef<HTMLDialogElement>(null);
   const palette = useRef<HTMLDialogElement>(null);
-  const shortcuts = [...groups.flatMap((g) => g.items), ...footer];
-  const openPalette = useCallback(() => { if (!palette.current?.open) palette.current?.showModal(); }, []);
+  const main = useRef<HTMLElement>(null);
+  const previousLanguage = useRef(language);
+  const reduce = useReducedMotion();
+  const t = (value: string) => translate(language, value);
+  const shortcuts = [...groups.flatMap((group) => group.items), ...footer];
+  const openPalette = useCallback(() => { if (!palette.current?.open && !sheet.current?.open) palette.current?.showModal(); }, []);
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
@@ -475,50 +565,50 @@ export function AppShell({ groups, footer, mobile, user, unread, notifications, 
         else openPalette();
       }
     };
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const closeSheetOnDesktop = () => { if (desktop.matches) sheet.current?.close(); };
     document.addEventListener('keydown', keydown);
-    return () => document.removeEventListener('keydown', keydown);
-  }, [openPalette]);
-
-  const [seenPath, setSeenPath] = useState(pathname);
-  if (seenPath !== pathname) { setSeenPath(pathname); setDrawer(false); }
-  useEffect(() => {
-    if (!drawer) return;
-    const trigger = triggerRef.current;
-    drawerRef.current?.querySelector<HTMLElement>('a,button')?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDrawer(false);
-      if (e.key === 'Tab' && drawerRef.current) {
-        const f = drawerRef.current.querySelectorAll<HTMLElement>('a,button,input');
-        const first = f[0], last = f[f.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    document.body.style.overflow = 'hidden';
+    desktop.addEventListener('change', closeSheetOnDesktop);
     return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
-      trigger?.focus();
+      document.removeEventListener('keydown', keydown);
+      desktop.removeEventListener('change', closeSheetOnDesktop);
     };
-  }, [drawer]);
+  }, [openPalette]);
+  useEffect(() => { sheet.current?.close(); }, [pathname]);
+  useEffect(() => {
+    if (previousLanguage.current === language) return;
+    previousLanguage.current = language;
+    if (reduce || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const transition = main.current?.animate([{ opacity: 0.72 }, { opacity: 1 }], { duration: 190, easing: 'ease-out' });
+    return () => transition?.cancel();
+  }, [language, reduce]);
 
-  const mobileActive = activeHref(pathname, mobile);
+  const studyRoutes = /^\/app\/(prepare|practice|assignments|lessons|progress|pods|duels|leaderboard|community|qa)(\/|$)/;
+  const mobileActive = mobile.some((item) => item.href === '/app/prepare') && studyRoutes.test(pathname)
+    ? '/app/prepare' : activeHref(pathname, mobile);
+  const primary = new Set(mobile.map((item) => item.href));
+  const visibleRoutes = new Set([...primary, ...shortcuts.map((item) => item.href)]);
+  const additional: NavGroup[] = groups.map((group) => ({ ...group, items: group.items.filter((item) => !primary.has(item.href)) }));
+  const additionalWorkspaces = workspaces.filter((item) => !visibleRoutes.has(item.href)).map((item) => ({
+    href: item.href, label: t(item.label), icon: 'departments' as const,
+  }));
+  if (additionalWorkspaces.length) additional.unshift({ label: t('Рабочие области'), items: additionalWorkspaces });
 
   return (
     <div className={clsx('workspace-shell min-h-dvh lg:grid', collapsed ? 'lg:grid-cols-[72px_minmax(0,1fr)]' : 'lg:grid-cols-[264px_minmax(0,1fr)]')}>
-      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-forest focus:px-4 focus:py-2 focus:text-white">К содержанию</a>
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-forest focus:px-4 focus:py-2 focus:text-white">{t('К содержанию')}</a>
 
-      <aside className="workspace-sidebar on-dark sticky top-0 hidden h-dvh flex-col lg:flex" aria-label="Боковая панель">
+      <aside className="workspace-sidebar on-dark sticky top-0 hidden h-dvh flex-col lg:flex" aria-label={t('Боковая панель')}>
         <div className={clsx('flex items-center pb-4 pt-5', collapsed ? 'flex-col gap-3 px-2' : 'justify-between px-6')}>
-          <Link href="/app" aria-label="QAUYM, обзор">{collapsed ? <Mark tone="light" className="size-8" /> : <Logo size="sm" tone="light" />}</Link>
-          <button type="button" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed} aria-label={collapsed ? 'Развернуть боковую панель (Ctrl B)' : 'Свернуть боковую панель (Ctrl B)'}
-            title={collapsed ? 'Развернуть (Ctrl B)' : 'Свернуть (Ctrl B)'}
+          <Link href="/app" aria-label={`QAUYM · ${t('Обзор')}`}>{collapsed ? <Mark tone="light" className="size-8" /> : <Logo size="sm" tone="light" />}</Link>
+          <button type="button" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed}
+            aria-label={collapsed ? t('Развернуть боковую панель') : t('Свернуть боковую панель')}
+            title={`${collapsed ? t('Развернуть боковую панель') : t('Свернуть боковую панель')} (Ctrl B)`}
             className="grid size-9 shrink-0 place-items-center rounded-lg text-[#9fbcab] transition-colors duration-150 hover:bg-white/10 hover:text-white">
             {collapsed ? <PanelLeftOpen className="size-[18px]" aria-hidden /> : <PanelLeftClose className="size-[18px]" aria-hidden />}
           </button>
         </div>
-        <WorkspaceSwitcher list={workspaces} pathname={pathname} compact={collapsed} />
+        <WorkspaceSwitcher list={workspaces} pathname={pathname} language={language} compact={collapsed} />
         <NavContent groups={groups} pathname={pathname} compact={collapsed} />
         <div className={clsx('border-t border-white/10', collapsed ? 'p-2' : 'p-3')}><UserMenu user={user} footer={footer} language={language} compact={collapsed} /></div>
       </aside>
@@ -526,75 +616,61 @@ export function AppShell({ groups, footer, mobile, user, unread, notifications, 
       <div className="min-w-0">
         <header className="sticky top-0 z-30 border-b border-line bg-ivory/95 backdrop-blur-sm">
           <div className="mx-auto flex h-14 max-w-[1240px] items-center gap-3 px-4 sm:px-6 lg:h-16 lg:px-10">
-            <Link href="/app" className="lg:hidden" aria-label="QAUYM, обзор"><Logo size="sm" /></Link>
-            <Breadcrumbs pathname={pathname} />
+            <Link href="/app" className="lg:hidden" aria-label={`QAUYM · ${t('Обзор')}`}><Logo size="sm" /></Link>
+            <Breadcrumbs pathname={pathname} language={language} />
             <div className="ml-auto flex items-center gap-1.5">
-              <button type="button" onClick={openPalette} aria-label="Поиск (Ctrl K)"
-                className="flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm text-subtle transition-colors duration-150 hover:border-line-strong hover:text-ink sm:w-64">
+              <button type="button" onClick={openPalette} aria-label={`${t('Поиск')} (Ctrl K)`}
+                className="workspace-control flex h-10 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm text-subtle hover:border-line-strong hover:text-ink sm:w-64">
                 <Search className="size-4 shrink-0" aria-hidden />
-                <span className="hidden truncate sm:inline">Поиск</span>
+                <span className="hidden truncate sm:inline">{t('Поиск')}</span>
                 <kbd className="ml-auto hidden rounded border border-line px-1.5 font-sans text-[0.7rem] sm:block">Ctrl K</kbd>
               </button>
-              <NotificationCenter unread={unread} items={notifications} />
+              <NotificationCenter unread={unread} items={notifications} language={language} />
             </div>
           </div>
         </header>
 
-        <main id="main" className="mx-auto max-w-[1240px] px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-16 lg:pt-9">
+        <main id="main" ref={main} className="workspace-main mx-auto max-w-[1240px] px-4 pt-6 sm:px-6 lg:px-10 lg:pt-9">
           {children}
         </main>
       </div>
 
       <CommandPalette dialog={palette} shortcuts={shortcuts} />
 
-      <nav aria-label="Основная навигация" className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface lg:hidden">
+      <nav aria-label={t('Основная навигация')} className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface lg:hidden">
         <ul className="mx-auto grid max-w-lg grid-cols-5">
-          {mobile.map((i) => {
-            const Icon = ICONS[i.icon];
-            const on = i.href === mobileActive;
+          {mobile.map((item) => {
+            const Icon = ICONS[item.icon];
+            const on = item.href === mobileActive;
             return (
-              <li key={i.href}>
-                <Link href={i.href} aria-current={on ? 'page' : undefined}
-                  className={clsx('flex min-h-16 flex-col items-center justify-center gap-1 text-[0.7rem] font-semibold transition-colors duration-150', on ? 'text-forest' : 'text-subtle')}>
-                  <span className={clsx('grid h-7 w-12 place-items-center rounded-full transition-colors duration-200', on && 'bg-mist')}>
-                    <Icon className="size-5" aria-hidden />
+              <li key={item.href} className="min-w-0">
+                <Link href={item.href} prefetch={true} aria-current={on ? 'page' : undefined}
+                  className={clsx('workspace-control mobile-nav-item', on ? 'text-forest' : 'text-subtle')}>
+                  <span className="relative isolate grid h-7 w-11 shrink-0 place-items-center">
+                    {on && <motion.span aria-hidden layoutId={reduce ? undefined : 'mobile-nav-active'}
+                      transition={{ duration: reduce ? 0 : 0.2 }} className="absolute inset-0 -z-10 rounded-lg bg-mist-soft" />}
+                    <MobileNavIcon icon={Icon} active={on} />
                   </span>
-                  <span className="max-w-full truncate px-1">{i.label}</span>
+                  <span className="max-w-full wrap-break-word">{item.label}</span>
                 </Link>
               </li>
             );
           })}
-          <li>
-            <button ref={triggerRef} type="button" onClick={() => setDrawer(true)} aria-expanded={drawer} aria-controls="more-drawer"
-              className="flex min-h-16 w-full flex-col items-center justify-center gap-1 text-[0.7rem] font-semibold text-subtle">
-              <span className="grid h-7 w-12 place-items-center"><Menu className="size-5" aria-hidden /></span>
-              Ещё
+          <li className="min-w-0">
+            <button type="button" onClick={() => sheet.current?.showModal()} aria-haspopup="dialog" aria-controls="more-sheet"
+              className={clsx('workspace-control mobile-nav-item', mobileActive ? 'text-subtle' : 'text-forest')}>
+              <span className="relative isolate grid h-7 w-11 shrink-0 place-items-center">
+                {!mobileActive && <motion.span aria-hidden layoutId={reduce ? undefined : 'mobile-nav-active'}
+                  transition={{ duration: reduce ? 0 : 0.2 }} className="absolute inset-0 -z-10 rounded-lg bg-mist-soft" />}
+                <Menu className="size-5" aria-hidden />
+              </span>
+              {t('Ещё')}
             </button>
           </li>
         </ul>
       </nav>
 
-      <AnimatePresence>
-        {drawer ? (
-          <motion.div className="fixed inset-0 z-50 lg:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: reduce ? 0 : 0.2 }}>
-            <button type="button" aria-label="Закрыть меню" className="absolute inset-0 bg-ink/45" onClick={() => setDrawer(false)} tabIndex={-1} />
-            <motion.div id="more-drawer" ref={drawerRef} role="dialog" aria-modal="true" aria-label="Все разделы"
-              className="workspace-sidebar on-dark pb-safe absolute inset-y-0 right-0 flex w-[min(88vw,340px)] flex-col"
-              initial={{ x: reduce ? 0 : '100%' }} animate={{ x: 0 }} exit={{ x: reduce ? 0 : '100%' }}
-              transition={{ type: 'tween', duration: reduce ? 0 : 0.26, ease: [0.22, 1, 0.36, 1] }}>
-              <div className="flex items-center justify-between px-4 pb-3 pt-4">
-                <Logo size="sm" tone="light" />
-                <button type="button" onClick={() => setDrawer(false)} className="grid size-11 place-items-center rounded-lg text-white hover:bg-white/10" aria-label="Закрыть меню">
-                  <X className="size-5" aria-hidden />
-                </button>
-              </div>
-              <WorkspaceSwitcher list={workspaces} pathname={pathname} onNavigate={() => setDrawer(false)} />
-              <NavContent groups={groups} pathname={pathname} onNavigate={() => setDrawer(false)} />
-              <div className="border-t border-white/10 p-3"><UserMenu user={user} footer={footer} language={language} /></div>
-            </motion.div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
+      <MobileSheet dialog={sheet} groups={additional.filter((group) => group.items.length)} footer={footer} pathname={pathname} language={language} />
     </div>
   );
 }

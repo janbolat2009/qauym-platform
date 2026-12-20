@@ -35,13 +35,13 @@ export interface Progress {
 async function activityDays(q: Queryable, userId: string, fromIso: string, toIso: string) {
   const rows = await q.query<{ d: string }>(
     `select distinct d from (
-       select kz_day::text as d from attempts where user_id=$1 and answered_at between $2::timestamptz and $3::timestamptz
-       union all select to_char(submitted_at + interval '5 hours', 'YYYY-MM-DD') from submission_versions sv
-         join submissions s on s.id = sv.submission_id where s.user_id=$1 and sv.saved_at between $2::timestamptz and $3::timestamptz
+       select kz_day::text as d from attempts where user_id=$1 and answered_at >= $2::timestamptz and answered_at < $3::timestamptz
+       union all select to_char(sv.saved_at + interval '5 hours', 'YYYY-MM-DD') from submission_versions sv
+         join submissions s on s.id = sv.submission_id where s.user_id=$1 and sv.saved_at >= $2::timestamptz and sv.saved_at < $3::timestamptz
        union all select to_char(completed_at + interval '5 hours', 'YYYY-MM-DD') from lesson_progress
-         where user_id=$1 and completed_at between $2::timestamptz and $3::timestamptz
+         where user_id=$1 and completed_at >= $2::timestamptz and completed_at < $3::timestamptz
        union all select to_char(answered_at + interval '5 hours', 'YYYY-MM-DD') from duel_answers
-         where user_id=$1 and answered_at between $2::timestamptz and $3::timestamptz
+         where user_id=$1 and answered_at >= $2::timestamptz and answered_at < $3::timestamptz
      ) t`,
     [userId, fromIso, toIso],
   );
@@ -99,11 +99,11 @@ export async function computeProgress(q: Queryable, a: Actor, period: PeriodKey,
             count(*) filter (where at.status='absent')::int as absent,
             count(*) filter (where at.status='excused')::int as excused,
             count(*) filter (where coalesce(at.status,'unmarked')='unmarked')::int as unmarked
-       from events e join pod_memberships pm on pm.pod_id = e.pod_id and pm.user_id = $1
-            and pm.joined_at <= e.starts_at and (pm.left_at is null or pm.left_at >= e.starts_at)
-       left join attendance at on at.event_id = e.id and at.user_id = $1
+       from events e left join attendance at on at.event_id = e.id and at.user_id = $1
       where e.kind='pod_meeting' and e.status='scheduled' and e.starts_at >= $2::timestamptz and e.starts_at < least($3::timestamptz, now())
-        and ($4::uuid is null or e.pod_id = $4)`,
+        and ($4::uuid is null or e.pod_id = $4)
+        and exists (select 1 from pod_memberships pm where pm.pod_id=e.pod_id and pm.user_id=$1
+                     and pm.joined_at <= e.starts_at and (pm.left_at is null or pm.left_at >= e.starts_at))`,
     [a.id, fromIso, toIso, pod],
   );
 

@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Library, Plus } from 'lucide-react';
-import { pageCtx } from '@/server/page';
+import { translate } from '@/lib/interface-language';
+import { pageCtx, requestLanguage } from '@/server/page';
 import { APPLICATION_STATUS, canManagePrograms, listPrograms, PROGRAM_STATUS } from '@/server/domain/programs';
 import { createProgramAction } from '@/app/actions/programs';
 import { Dialog } from '@/components/client';
@@ -15,12 +16,13 @@ export const metadata: Metadata = { title: 'Программы' };
 const STATUS_DOT: Record<string, string> = { draft: 'todo', open: 'review', active: 'in_progress', completed: 'done', archived: 'todo' };
 
 export default async function ProgramsPage() {
-  const { actor, db } = await pageCtx();
+  const [{ actor, db }, language] = await Promise.all([pageCtx(), requestLanguage()]);
+  const t = (value: string) => translate(language, value);
   const list = await listPrograms(db, actor);
   const manage = canManagePrograms(actor);
   return (
     <div>
-      <PageHeader title="Программы" description="Подготовка, интенсивы и проекты QAUYM. Откройте программу, чтобы узнать подробности и подать заявку."
+      <PageHeader title={t('Программы')} description={t('Подготовка, интенсивы и проекты QAUYM.')}
         actions={manage ? (
           <Dialog title="Новая программа" wide trigger={<><Plus className="size-4" aria-hidden /> Новая программа</>}>
             <ActionForm action={createProgramAction} className="grid gap-4">
@@ -43,7 +45,7 @@ export default async function ProgramsPage() {
                     <Status value={STATUS_DOT[p.status]} label={PROGRAM_STATUS[p.status as 'open']} />
                     {p.exam ? <span className="badge badge-neutral">{p.exam}</span> : null}
                   </div>
-                  <h2 className="text-h2 text-ink group-hover:underline">{p.title}</h2>
+                  <h2 className="wrap-break-word text-h2 text-ink group-hover:underline">{p.title}</h2>
                   {p.summary ? <p className="text-sm text-muted">{p.summary}</p> : null}
                   <p className="mt-auto pt-2 text-sm text-subtle">
                     {p.starts_on ? `С ${formatDayKey(p.starts_on)}` : 'Даты уточняются'}{p.ends_on ? ` по ${formatDayKey(p.ends_on)}` : ''}
@@ -56,7 +58,7 @@ export default async function ProgramsPage() {
           ))}
         </ul>
       ) : (
-        <EmptyState icon={Library} title="Программ пока нет"
+        <EmptyState icon={Library} title={t('Программ пока нет')}
           text={manage ? 'Создайте первую программу: черновик видят только организаторы, пока вы не откроете набор.' : 'Когда команда Operations and Programs откроет набор, программа появится здесь.'} />
       )}
     </div>

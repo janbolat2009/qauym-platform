@@ -162,6 +162,16 @@ export async function myAssignments(q: Queryable, a: Actor, opts: { podId?: stri
   }));
 }
 
+export async function openAssignmentCount(q: Queryable, userId: string): Promise<number> {
+  const [row] = await q.query<{ count: number }>(
+    `select count(*)::int as count
+       from assignment_recipients r join assignments a on a.id=r.assignment_id
+      where r.user_id=$1 and a.status<>'closed'
+        and not exists (select 1 from submissions s where s.assignment_id=a.id and s.user_id=r.user_id)`,
+    [userId]);
+  return row.count;
+}
+
 export async function getAssignment(q: Queryable, a: Actor, id: string) {
   const [asg] = await q.query(
     `select asg.*, p.exam, p.number from assignments asg join pods p on p.id = asg.pod_id where asg.id = $1`, [id]);

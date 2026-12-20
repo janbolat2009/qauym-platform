@@ -2,7 +2,8 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import clsx from 'clsx';
 import { ChevronLeft, ChevronRight, CalendarDays } from 'lucide-react';
-import { pageCtx } from '@/server/page';
+import { translate } from '@/lib/interface-language';
+import { pageCtx, requestLanguage } from '@/server/page';
 import { calendarItems, KIND_LABELS, type CalendarItem, type EventKind } from '@/server/domain/events';
 import { podsForActor } from '@/server/domain/pods';
 import { LinkTabs } from '@/components/client';
@@ -54,7 +55,8 @@ export default async function CalendarPage({ searchParams }: PageProps<'/app/cal
     next = to;
   }
 
-  const { actor, db } = await pageCtx();
+  const [{ actor, db }, language] = await Promise.all([pageCtx(), requestLanguage()]);
+  const t = (value: string) => translate(language, value);
   const [items, pods] = await Promise.all([
     calendarItems(db, actor, { from: kzDayStart(from), to: kzDayStart(to), podId: pod, kinds: kind ? [kind] : undefined }),
     podsForActor(db, actor),
@@ -75,23 +77,23 @@ export default async function CalendarPage({ searchParams }: PageProps<'/app/cal
 
   return (
     <>
-      <PageHeader title="Календарь" description="Встречи, сроки и личные события." actions={<Link className="btn btn-primary" href="/app/calendar/personal">＋ Создать событие</Link>} />
+      <PageHeader title={t('Календарь')} description={t('Встречи, сроки и личные события.')} actions={<Link className="btn btn-primary" href="/app/calendar/personal">＋ {t('Создать событие')}</Link>} />
       <LinkTabs param="view" layoutId="cal-view" tabs={[
-        { value: 'month', label: 'Месяц', href: href({ view: 'month' }) },
-        { value: 'week', label: 'Неделя', href: href({ view: 'week' }) },
-        { value: 'list', label: 'Список', href: href({ view: 'list', date: view === 'list' ? anchor : today }) },
+        { value: 'month', label: t('Месяц'), href: href({ view: 'month' }) },
+        { value: 'week', label: t('Неделя'), href: href({ view: 'week' }) },
+        { value: 'list', label: t('Список'), href: href({ view: 'list', date: view === 'list' ? anchor : today }) },
       ]} />
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-2">
-          <Link href={href({ date: prev })} className="btn btn-secondary btn-sm !px-2.5" aria-label="Назад"><ChevronLeft className="size-4" aria-hidden /></Link>
-          <Link href={href({ date: next })} className="btn btn-secondary btn-sm !px-2.5" aria-label="Вперёд"><ChevronRight className="size-4" aria-hidden /></Link>
-          <h2 className="ml-1 font-display text-xl font-extrabold first-letter:uppercase" aria-live="polite">{title}</h2>
-          <Link href={href({ date: today })} className="btn btn-ghost btn-sm ml-auto lg:ml-2">Сегодня</Link>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Link href={href({ date: prev })} className="btn btn-secondary btn-sm !px-2.5" aria-label={t('Назад')}><ChevronLeft className="size-4" aria-hidden /></Link>
+          <Link href={href({ date: next })} className="btn btn-secondary btn-sm !px-2.5" aria-label={t('Вперёд')}><ChevronRight className="size-4" aria-hidden /></Link>
+          <h2 className="ml-1 min-w-0 flex-1 wrap-break-word font-display text-xl font-extrabold first-letter:uppercase" aria-live="polite">{title}</h2>
+          <Link href={href({ date: today })} className="btn btn-ghost btn-sm ml-auto lg:ml-2">{t('Сегодня')}</Link>
         </div>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Фильтры">
-          <Link href={href({ kind: undefined })} className="chip" aria-current={!kind ? 'true' : undefined}>Все</Link>
+        <div className="flex flex-wrap gap-2" role="group" aria-label={t('Фильтры')}>
+          <Link href={href({ kind: undefined })} className="chip" aria-current={!kind ? 'true' : undefined}>{t('Все')}</Link>
           {(['pod_meeting', 'webinar', 'deadline', 'general', 'personal', 'reminder'] as EventKind[]).map((k) => (
-            <Link key={k} href={href({ kind: k })} className="chip" aria-current={kind === k ? 'true' : undefined}>{KIND_LABELS[k]}</Link>
+            <Link key={k} href={href({ kind: k })} className="chip" aria-current={kind === k ? 'true' : undefined}>{t(KIND_LABELS[k])}</Link>
           ))}
           {pods.length > 1 ? pods.map((p) => (
             <Link key={p.id} href={href({ pod: pod === p.id ? undefined : p.id })} className="chip" aria-current={pod === p.id ? 'true' : undefined}>{p.name}</Link>
@@ -128,11 +130,11 @@ export default async function CalendarPage({ searchParams }: PageProps<'/app/cal
           <div className="md:hidden"><AgendaList days={days.filter((d) => d.slice(0, 7) === monthFirst.slice(0, 7))} byDay={byDay} today={today} /></div>
         </>
       ) : view === 'week' ? (
-        <div className="grid gap-3 md:grid-cols-7">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-7">
           {days.map((d) => {
             const list = byDay.get(d) ?? [];
             return (
-              <section key={d} aria-label={formatDayKey(d, { weekday: true })} className={clsx('card p-3', d === today && 'ring-2 ring-forest/40')}>
+              <section key={d} aria-label={formatDayKey(d, { weekday: true })} className={clsx('card min-w-0 p-3', d === today && 'ring-2 ring-forest/40')}>
                 <h3 className="flex items-baseline gap-2 text-sm"><span className="font-semibold uppercase text-subtle">{weekdayShort(d)}</span><span className="tabular font-display text-lg font-extrabold">{Number(d.slice(8))}</span></h3>
                 <ul className="mt-2 grid gap-1.5">
                   {list.length ? list.map((it) => <li key={it.id}><Pill it={it} showTime /></li>) : <li className="text-xs text-subtle">Нет событий</li>}
@@ -165,7 +167,7 @@ function AgendaList({ days, byDay, today }: { days: string[]; byDay: Map<string,
   const withItems = days.filter((d) => byDay.get(d)?.length);
   if (!withItems.length) return <EmptyState icon={CalendarDays} title="Событий нет" text="В выбранном периоде нет встреч и дедлайнов." />;
   return (
-    <ol className="grid gap-4">
+    <ol className="grid grid-cols-[minmax(0,1fr)] gap-4">
       {withItems.map((d) => (
         <li key={d}>
           <h3 className="mb-2 text-sm font-semibold first-letter:uppercase text-subtle">{d === today ? 'Сегодня · ' : ''}{formatDayKey(d, { weekday: true })}</h3>
@@ -176,8 +178,8 @@ function AgendaList({ days, byDay, today }: { days: string[]; byDay: Map<string,
                   <span className="tabular w-12 shrink-0 text-sm font-semibold text-forest">{formatTime(it.startsAt)}</span>
                   <span className={clsx('size-2.5 shrink-0 rounded-full', KIND_STYLE[it.kind].split(' ')[0])} aria-hidden />
                   <span className="min-w-0 flex-1">
-                    <span className={clsx('block truncate text-sm font-semibold', it.status === 'cancelled' && 'line-through opacity-60')}>{it.title}</span>
-                    <span className="block truncate text-xs text-subtle">{KIND_LABELS[it.kind]}{it.meta ? ` · ${it.meta}` : ''}{it.status === 'cancelled' ? ' · отменено' : ''}</span>
+                    <span className={clsx('block wrap-break-word text-sm font-semibold', it.status === 'cancelled' && 'line-through opacity-60')}>{it.title}</span>
+                    <span className="block wrap-break-word text-xs text-subtle">{KIND_LABELS[it.kind]}{it.meta ? ` · ${it.meta}` : ''}{it.status === 'cancelled' ? ' · отменено' : ''}</span>
                   </span>
                 </Link>
               </li>

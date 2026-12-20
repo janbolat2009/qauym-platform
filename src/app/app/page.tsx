@@ -1,9 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import clsx from 'clsx';
-import { cookies } from 'next/headers';
 import { ArrowUpRight, Building2, CalendarDays, ClipboardList, FolderKanban, GraduationCap, Library, ListChecks, Megaphone, Users, Video } from 'lucide-react';
-import { pageCtx } from '@/server/page';
+import { pageCtx, requestLanguage } from '@/server/page';
 import { can, roleLabels } from '@/server/authz';
 import { myAssignments } from '@/server/domain/assignments';
 import { calendarItems, nextMeeting } from '@/server/domain/events';
@@ -13,14 +12,16 @@ import { myTasks, TASK_STATUS } from '@/server/domain/departments';
 import { listPrograms } from '@/server/domain/programs';
 import { CommunityLinks } from '@/components/community-links';
 import { Avatar, EmptyState, ProgressBar, Section, Stat, Status, SubmissionBadge } from '@/components/ui';
-import { formatDate, formatDateTime, kzDayKey } from '@/lib/time';
-import { languageOf } from '@/lib/interface-language';
+import { kzDayKey, kzDayStart } from '@/lib/time';
+import { localeFor, translate } from '@/lib/interface-language';
 
 export const metadata: Metadata = { title: 'Обзор' };
 
 export default async function Dashboard() {
-  const { actor, db } = await pageCtx();
-  const lang = languageOf((await cookies()).get('kaum_language')?.value);
+  const [{ actor, db }, lang] = await Promise.all([pageCtx(), requestLanguage()]);
+  const t = (value: string) => translate(lang, value);
+  const date = new Intl.DateTimeFormat(localeFor(lang), { day: 'numeric', month: 'short', timeZone: 'Asia/Almaty' });
+  const dateTime = new Intl.DateTimeFormat(localeFor(lang), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Almaty' });
   const now = new Date();
   const leadership = can(actor, 'org.overview');
   const staff = actor.departments.length > 0 || actor.orgRoles.length > 0;
@@ -54,22 +55,22 @@ export default async function Dashboard() {
 
   // The one solid band at the top: what needs this person next.
   const focus = learner && meeting
-    ? { icon: Video, label: 'Ближайшая встреча', title: meeting.title, meta: formatDateTime(meeting.starts_at), href: `/app/calendar/${meeting.id}`, cta: 'Открыть встречу', external: meeting.meeting_url as string | null }
+    ? { icon: Video, label: t('Ближайшая встреча'), title: meeting.title, meta: dateTime.format(new Date(meeting.starts_at)), href: `/app/calendar/${meeting.id}`, cta: t('Открыть встречу'), external: meeting.meeting_url as string | null }
     : tasks[0]
-      ? { icon: ListChecks, label: overdueTasks.length ? `Просрочено задач: ${overdueTasks.length}` : 'Ваша следующая задача', title: tasks[0].title,
-          meta: `${tasks[0].dept_name ?? 'Между отделами'}${tasks[0].due_date ? `, срок ${formatDate(String(tasks[0].due_date).slice(0, 10))}` : ''}`, href: `/app/tasks/${tasks[0].id}`, cta: 'Открыть задачу', external: null }
+      ? { icon: ListChecks, label: overdueTasks.length ? `${t('Просрочено задач')}: ${overdueTasks.length}` : t('Ваша следующая задача'), title: tasks[0].title,
+          meta: `${tasks[0].dept_name ?? 'Между отделами'}${tasks[0].due_date ? `, срок ${date.format(kzDayStart(String(tasks[0].due_date).slice(0, 10)))}` : ''}`, href: `/app/tasks/${tasks[0].id}`, cta: t('Открыть задачу'), external: null }
       : upcoming[0]
-        ? { icon: CalendarDays, label: 'Ближайшее мероприятие', title: upcoming[0].title, meta: formatDateTime(upcoming[0].startsAt), href: upcoming[0].href, cta: 'Подробнее', external: null }
+        ? { icon: CalendarDays, label: t('Ближайшее мероприятие'), title: upcoming[0].title, meta: dateTime.format(new Date(upcoming[0].startsAt)), href: upcoming[0].href, cta: t('Подробнее'), external: null }
         : null;
 
   const quick = [
-    ...(staff ? [{ href: '/app/tasks', label: 'Мои задачи', hint: tasks.length ? `Открыто: ${tasks.length}` : 'Открытых нет', icon: ListChecks }] : []),
-    ...(actor.departments[0] ? [{ href: `/app/departments/${actor.departments[0].slug}`, label: actor.departments[0].name, hint: actor.departments[0].role === 'head' ? 'Ваш департамент' : 'Ваша команда', icon: FolderKanban }] : []),
-    ...(leadership ? [{ href: '/app/org', label: 'Организация', hint: 'Департаменты и отчёты', icon: Building2 }] : []),
-    ...(leadership ? [{ href: '/app/org/people', label: 'Люди и роли', hint: 'Команда и доступы', icon: Users }] : []),
-    { href: '/app/programs', label: 'Программы', hint: openPrograms.length ? `Идёт набор: ${openPrograms.length}` : 'Подготовка и заявки', icon: Library },
-    { href: '/app/calendar', label: 'Мероприятия', hint: upcoming.length ? `Ближайших: ${upcoming.length}` : 'Календарь QAUYM', icon: CalendarDays },
-    { href: '/app/announcements', label: 'Объявления', hint: 'Новости команды', icon: Megaphone },
+    ...(staff ? [{ href: '/app/tasks', label: t('Мои задачи'), hint: tasks.length ? `${t('Открыто')}: ${tasks.length}` : t('Открытых нет'), icon: ListChecks }] : []),
+    ...(actor.departments[0] ? [{ href: `/app/departments/${actor.departments[0].slug}`, label: actor.departments[0].name, hint: actor.departments[0].role === 'head' ? t('Ваш департамент') : t('Ваша команда'), icon: FolderKanban }] : []),
+    ...(leadership ? [{ href: '/app/org', label: t('Организация'), hint: t('Департаменты и отчёты'), icon: Building2 }] : []),
+    ...(leadership ? [{ href: '/app/org/people', label: t('Люди и роли'), hint: t('Команда и доступы'), icon: Users }] : []),
+    { href: '/app/programs', label: t('Программы'), hint: openPrograms.length ? `${t('Идёт набор')}: ${openPrograms.length}` : t('Подготовка и заявки'), icon: Library },
+    { href: '/app/calendar', label: t('Мероприятия'), hint: upcoming.length ? `${t('Ближайших')}: ${upcoming.length}` : t('Календарь QAUYM'), icon: CalendarDays },
+    { href: '/app/announcements', label: t('Объявления'), hint: t('Новости команды'), icon: Megaphone },
   ].slice(0, 4);
 
   return (
@@ -78,11 +79,11 @@ export default async function Dashboard() {
         <Avatar name={actor.displayName} url={actor.avatarUrl} size={64} />
         <div className="min-w-0">
           <p className="text-sm font-semibold text-calm">
-            {new Intl.DateTimeFormat(lang === 'kz' ? 'kk-KZ' : lang === 'en' ? 'en-GB' : 'ru-RU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Almaty' }).format(now)}
+            {new Intl.DateTimeFormat(localeFor(lang), { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Almaty' }).format(now)}
           </p>
           <h1 className="mt-0.5 text-[1.75rem] leading-[1.1] text-ink sm:text-display">{hello}, {first}</h1>
           {roles.length ? (
-            <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Ваши роли">
+            <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label={t('Ваши роли')}>
               {roles.map((r, i) => (
                 <li key={r} className={clsx('inline-flex min-h-7 items-center rounded-full px-3 text-sm font-semibold',
                   i === 0 && staff ? 'bg-forest text-white' : 'bg-mist text-forest')}>{r}</li>
@@ -96,17 +97,17 @@ export default async function Dashboard() {
         <section aria-label={focus.label} className="workspace-hero on-dark mb-8 flex flex-col gap-5 rounded-[var(--radius-card)] p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8">
           <div className="min-w-0">
             <p className="flex items-center gap-2 text-sm font-semibold text-mint"><focus.icon className="size-4" aria-hidden /> {focus.label}</p>
-            <h2 className="mt-3 text-[1.6rem] leading-tight text-white sm:text-[2rem]">{focus.title}</h2>
+            <h2 className="mt-3 wrap-break-word text-[1.6rem] leading-tight text-white sm:text-[2rem]">{focus.title}</h2>
             <p className="mt-2 text-white/80">{focus.meta}</p>
           </div>
           <div className="flex shrink-0 flex-wrap gap-2">
-            {focus.external ? <a className="btn btn-mint" href={focus.external} target="_blank" rel="noopener noreferrer">Присоединиться <ArrowUpRight className="size-4" aria-hidden /></a> : null}
+            {focus.external ? <a className="btn btn-mint" href={focus.external} target="_blank" rel="noopener noreferrer">{t('Присоединиться')} <ArrowUpRight className="size-4" aria-hidden /></a> : null}
             <Link className={focus.external ? 'btn btn-secondary' : 'btn btn-mint'} href={focus.href}>{focus.cta}</Link>
           </div>
         </section>
       ) : null}
 
-      <Section title="Быстрый доступ">
+      <Section title={t('Быстрый доступ')}>
         <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {quick.map((q) => (
             <li key={q.href}>
@@ -123,12 +124,12 @@ export default async function Dashboard() {
       </Section>
 
       {org ? (
-        <Section title="Организация сейчас" action={<Link href="/app/org" className="link text-sm">Подробнее</Link>}>
-          <div className="card grid grid-cols-2 sm:grid-cols-4 [&>*]:p-5">
-            <Stat label="Открыто задач" value={org.open_tasks} />
-            <Stat label="Просрочено" value={org.overdue_tasks} tone={org.overdue_tasks ? 'alert' : undefined} />
-            <Stat label="Готово за 7 дней" value={org.done_7d} />
-            <Stat label="Заявок ждут" value={org.applications_pending} />
+        <Section title={t('Организация сейчас')} action={<Link href="/app/org" className="link text-sm">{t('Подробнее')}</Link>}>
+          <div className="card grid grid-cols-2 gap-px overflow-hidden bg-line sm:grid-cols-4 [&>*]:bg-surface [&>*]:p-4">
+            <Stat label={t('Открыто задач')} value={org.open_tasks} />
+            <Stat label={t('Просрочено')} value={org.overdue_tasks} tone={org.overdue_tasks ? 'alert' : undefined} />
+            <Stat label={t('Готово за 7 дней')} value={org.done_7d} />
+            <Stat label={t('Заявок ждут')} value={org.applications_pending} />
           </div>
         </Section>
       ) : null}
@@ -136,14 +137,14 @@ export default async function Dashboard() {
       <div className="grid gap-8 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-8">
           {leadership ? (
-            <Section title="Требует внимания">
+            <Section title={t('Требует внимания')}>
               {attention.length ? (
                 <ul className="card row-list overflow-hidden">
                   {attention.map((t) => (
                     <li key={t.id}>
                       <Link href={`/app/tasks/${t.id}`} className="row-link">
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-semibold text-ink">{t.title}</span>
+                          <span className="block wrap-break-word font-semibold text-ink">{t.title}</span>
                           <span className="text-sm text-subtle">{t.dept_name ?? 'Между отделами'}{t.assignee ? `, ${t.assignee}` : ''}</span>
                         </span>
                         <Status value={t.status} label={TASK_STATUS[t.status as 'todo']} />
@@ -151,12 +152,12 @@ export default async function Dashboard() {
                     </li>
                   ))}
                 </ul>
-              ) : <EmptyState icon={ListChecks} title="Ничего не горит" text="Просроченные, срочные и заблокированные задачи департаментов появятся здесь." />}
+              ) : <EmptyState icon={ListChecks} title={t('Ничего не горит')} text="Просроченные, срочные и заблокированные задачи департаментов появятся здесь." />}
             </Section>
           ) : null}
 
           {staff ? (
-            <Section title="Мои задачи" action={<Link href="/app/tasks" className="link text-sm">Все</Link>}>
+            <Section title={t('Мои задачи')} action={<Link href="/app/tasks" className="link text-sm">{t('Все')}</Link>}>
               {tasks.length ? (
                 <ul className="card row-list overflow-hidden">
                   {tasks.map((t) => {
@@ -165,12 +166,12 @@ export default async function Dashboard() {
                       <li key={t.id}>
                         <Link href={`/app/tasks/${t.id}`} className="row-link">
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate font-semibold text-ink">{t.title}</span>
+                            <span className="block wrap-break-word font-semibold text-ink">{t.title}</span>
                             <span className="text-sm text-subtle">{t.dept_name ?? 'Между отделами'}</span>
                           </span>
                           <span className="grid justify-items-end gap-0.5">
                             <Status value={t.status} label={TASK_STATUS[t.status as 'todo']} />
-                            {due ? <span className={clsx('text-xs', due < today ? 'font-semibold text-danger' : 'text-subtle')}>до {formatDate(due)}</span> : null}
+                            {due ? <span className={clsx('text-xs', due < today ? 'font-semibold text-danger' : 'text-subtle')}>до {date.format(kzDayStart(due))}</span> : null}
                           </span>
                         </Link>
                       </li>
@@ -178,14 +179,14 @@ export default async function Dashboard() {
                   })}
                 </ul>
               ) : (
-                <EmptyState icon={ListChecks} title="Открытых задач нет"
+                <EmptyState icon={ListChecks} title={t('Открытых задач нет')}
                   action={actor.departments[0] ? <Link href={`/app/departments/${actor.departments[0].slug}`} className="btn btn-secondary btn-sm">Открыть {actor.departments[0].name}</Link> : undefined} />
               )}
             </Section>
           ) : null}
 
           {learner ? (
-            <Section title="Задания" action={<Link href="/app/assignments" className="link text-sm">Все</Link>}>
+            <Section title={t('Задания')} action={<Link href="/app/assignments" className="link text-sm">{t('Все')}</Link>}>
               {openAssignments.length ? (
                 <ul className="card row-list overflow-hidden">
                   {openAssignments.slice(0, 5).map((a) => (
@@ -193,20 +194,20 @@ export default async function Dashboard() {
                       <Link href={`/app/assignments/${a.id}`} className="row-link">
                         <ClipboardList className="size-4 shrink-0 text-subtle" aria-hidden />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-semibold text-ink">{a.title}</span>
-                          <span className="text-sm text-subtle">до {formatDateTime(a.dueAt)}, {a.podName}</span>
+                          <span className="block wrap-break-word font-semibold text-ink">{a.title}</span>
+                          <span className="text-sm text-subtle">до {dateTime.format(new Date(a.dueAt))}, {a.podName}</span>
                         </span>
                         <SubmissionBadge status={a.status} />
                       </Link>
                     </li>
                   ))}
                 </ul>
-              ) : <EmptyState icon={ClipboardList} title="Все задания сданы" text="Новые задания от ментора появятся здесь." />}
+              ) : <EmptyState icon={ClipboardList} title={t('Открытых заданий нет')} />}
             </Section>
           ) : null}
 
           {mentor ? (
-            <Section title="Мои группы" action={<Link href="/app/mentor" className="link text-sm">Кабинет ментора</Link>}>
+            <Section title={t('Мои группы')} action={<Link href="/app/mentor" className="link text-sm">{t('Кабинет ментора')}</Link>}>
               <ul className="card row-list overflow-hidden">
                 {mentorPods.map((p) => (
                   <li key={p.id}>
@@ -222,74 +223,74 @@ export default async function Dashboard() {
           ) : null}
 
           {!staff && !learner && !mentor ? (
-            <Section title="С чего начать">
+            <Section title={t('С чего начать')}>
               <div className="card card-pad grid gap-3 text-sm text-muted">
                 <p>Вы вошли как участник. Подайте заявку в программу подготовки, и после зачисления здесь появятся группа, встречи и задания.</p>
-                <p><Link href="/app/programs" className="btn btn-primary">Открыть программы</Link></p>
+                <p><Link href="/app/programs" className="btn btn-primary">{t('Открыть программы')}</Link></p>
               </div>
             </Section>
           ) : null}
         </div>
 
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-8">
-          <Section title="Мероприятия" action={<Link href="/app/calendar" className="link text-sm">Календарь</Link>}>
+          <Section title={t('Мероприятия')} action={<Link href="/app/calendar" className="link text-sm">{t('Календарь')}</Link>}>
             {upcoming.length ? (
               <ul className="card row-list overflow-hidden">
                 {upcoming.map((e) => (
                   <li key={e.id}>
                     <Link href={e.href ?? '/app/calendar'} className="row-link">
                       <span className="grid w-11 shrink-0 place-items-center rounded-lg bg-mist-soft py-1 text-center font-display leading-tight text-forest">
-                        <span className="tabular text-base font-semibold">{new Date(e.startsAt).toLocaleDateString('ru-RU', { day: 'numeric', timeZone: 'Asia/Almaty' })}</span>
-                        <span className="text-[0.65rem] font-semibold">{new Date(e.startsAt).toLocaleDateString('ru-RU', { month: 'short', timeZone: 'Asia/Almaty' })}</span>
+                        <span className="tabular text-base font-semibold">{new Date(e.startsAt).toLocaleDateString(localeFor(lang), { day: 'numeric', timeZone: 'Asia/Almaty' })}</span>
+                        <span className="text-[0.65rem] font-semibold">{new Date(e.startsAt).toLocaleDateString(localeFor(lang), { month: 'short', timeZone: 'Asia/Almaty' })}</span>
                       </span>
                       <span className="min-w-0">
-                        <span className="block truncate font-semibold text-ink">{e.title}</span>
-                        <span className="block truncate text-sm text-subtle">{formatDateTime(e.startsAt)}{e.meta ? `, ${e.meta}` : ''}</span>
+                        <span className="block wrap-break-word font-semibold text-ink">{e.title}</span>
+                        <span className="block truncate text-sm text-subtle">{dateTime.format(new Date(e.startsAt))}{e.meta ? `, ${e.meta}` : ''}</span>
                       </span>
                     </Link>
                   </li>
                 ))}
               </ul>
-            ) : <EmptyState icon={CalendarDays} title="В ближайший месяц ничего нет" />}
+            ) : <EmptyState icon={CalendarDays} title={t('В ближайший месяц ничего нет')} />}
           </Section>
 
           {usage ? (
-            <Section title="Практика">
+            <Section title={t('Практика')}>
               <div className="card card-pad">
-                <p className="text-sm text-subtle">Осталось ответов сегодня</p>
+                <p className="text-sm text-subtle">{t('Осталось ответов сегодня')}</p>
                 <p className="tabular mt-1 font-display text-[2rem] font-semibold leading-none text-ink">{usage.remaining}<span className="text-lg text-subtle"> из {usage.limit}</span></p>
-                <ProgressBar className="mt-3" value={usage.remaining} max={usage.limit} label="Остаток практики на сегодня" />
-                <Link className="btn btn-primary mt-4 w-full" href="/app/practice">Начать практику</Link>
+                <ProgressBar className="mt-3" value={usage.remaining} max={usage.limit} label={t('Остаток практики на сегодня')} />
+                <Link className="btn btn-primary mt-4 w-full" href="/app/practice">{t('Начать практику')}</Link>
               </div>
             </Section>
           ) : null}
 
-          <Section title="Сообщество">
+          <Section title={t('Сообщество')}>
             <CommunityLinks />
           </Section>
 
-          <Section title="Объявления" action={<Link href="/app/announcements" className="link text-sm">Все</Link>}>
+          <Section title={t('Объявления')} action={<Link href="/app/announcements" className="link text-sm">{t('Все')}</Link>}>
             {news.length ? (
               <ul className="grid gap-3">
                 {news.map((n) => (
                   <li key={n.id} className="card card-pad">
-                    <p className="flex items-center gap-2 text-xs text-subtle"><Avatar name={n.author ?? 'QAUYM'} url={n.author_avatar} size={20} /> {n.author ?? 'QAUYM'}, {formatDate(n.published_at)}</p>
+                    <p className="flex items-center gap-2 text-xs text-subtle"><Avatar name={n.author ?? 'QAUYM'} url={n.author_avatar} size={20} /> {n.author ?? 'QAUYM'}, {date.format(new Date(n.published_at))}</p>
                     <p className="mt-2 font-semibold text-ink">{n.title}</p>
                     <p className="prose-plain mt-1 line-clamp-3 text-sm text-muted">{n.body}</p>
                   </li>
                 ))}
               </ul>
-            ) : <EmptyState icon={Megaphone} title="Новых объявлений нет" />}
+            ) : <EmptyState icon={Megaphone} title={t('Новых объявлений нет')} />}
           </Section>
 
           {openPrograms.length ? (
-            <Section title="Идёт набор" action={<Link href="/app/programs" className="link text-sm">Все программы</Link>}>
+            <Section title={t('Идёт набор')} action={<Link href="/app/programs" className="link text-sm">{t('Все программы')}</Link>}>
               <ul className="card row-list overflow-hidden">
                 {openPrograms.map((p) => (
                   <li key={p.id}>
                     <Link href={`/app/programs/${p.id}`} className="row-link">
                       <span className="min-w-0">
-                        <span className="block truncate font-semibold text-ink">{p.title}</span>
+                        <span className="block wrap-break-word font-semibold text-ink">{p.title}</span>
                         {p.summary ? <span className="block truncate text-sm text-subtle">{p.summary}</span> : null}
                       </span>
                     </Link>

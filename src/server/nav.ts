@@ -49,6 +49,7 @@ export function buildNav(a: Actor): NavGroup[] {
     groups.push({
       label: 'Учёба',
       items: [
+        { href: '/app/prepare', label: 'Учебный обзор', icon: 'prepare' },
         { href: '/app/pods', label: 'Мои Pod', icon: 'pods' },
         { href: '/app/assignments', label: 'Задания', icon: 'assignments' },
         { href: '/app/lessons', label: 'Уроки', icon: 'lessons' },

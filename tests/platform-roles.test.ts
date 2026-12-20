@@ -223,3 +223,32 @@ describe('study operations roles', () => {
     expect((await db.asUser(legacy.id, (q) => q.query('select id from pod_feedback'))).length).toBe(0);
   });
 });
+
+describe('Q&A visibility and moderation', () => {
+  let db: Database;
+  beforeAll(async () => { db = await seededDb(); });
+  afterAll(async () => { await db?.close(); });
+
+  it('keeps Pod discussions and hidden answers private and clears a moderated solution', async () => {
+    const { createThread, answerThread, acceptAnswer, hideQa } = await import('@/server/domain/community');
+    const participant = await actor(db, T.participant);
+    const outsider = await actor(db, T.newcomer);
+    const mentor = await actor(db, T.mentor);
+    const pod = participant.memberPodIds.find((id) => mentor.mentorPodIds.includes(id))!;
+    const thread = await db.tx((q) => createThread(q, participant, { exam: 'SAT', title: 'Private Pod question', body: 'Question body', podId: pod }));
+    await expectCode(db.tx((q) => answerThread(q, outsider, thread, 'Not a member')), 'NOT_FOUND');
+    await db.tx((q) => answerThread(q, mentor, thread, 'Mentor answer'));
+    const [answer] = await db.query(`select id from qa_answers where thread_id=$1`, [thread]);
+    await expect(db.asUser(outsider.id, (q) => q.query(`select body from qa_threads where id=$1`, [thread]))).resolves.toEqual([]);
+    await expect(db.asUser(outsider.id, (q) => q.query(`select body from qa_answers where id=$1`, [answer.id]))).resolves.toEqual([]);
+    await expect(db.asUser(participant.id, (q) => q.query(`select body from qa_answers where id=$1`, [answer.id])))
+      .resolves.toEqual([{ body: 'Mentor answer' }]);
+
+    await db.tx((q) => acceptAnswer(q, participant, thread, answer.id));
+    await db.tx((q) => hideQa(q, mentor, 'answer', answer.id, 'Moderation'));
+    await expect(db.asUser(participant.id, (q) => q.query(`select body from qa_answers where id=$1`, [answer.id]))).resolves.toEqual([]);
+    await expectCode(db.tx((q) => acceptAnswer(q, participant, thread, answer.id)), 'VALIDATION');
+    await expect(db.query(`select status, accepted_answer_id from qa_threads where id=$1`, [thread]))
+      .resolves.toEqual([{ status: 'open', accepted_answer_id: null }]);
+  });
+});

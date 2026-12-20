@@ -11,16 +11,18 @@ export interface Queryable {
   query<T = Row>(text: string, params?: unknown[]): Promise<T[]>;
 }
 
-export interface Database extends Queryable {
+interface Transaction extends Queryable {
+  exec(sql: string): Promise<void>;
+}
+
+export interface Database extends Transaction {
   /** One transaction. Domain code receives the transaction-bound Queryable. */
-  tx<T>(fn: (q: Queryable) => Promise<T>): Promise<T>;
+  tx<T>(fn: (q: Transaction) => Promise<T>): Promise<T>;
   /**
    * Run with Row Level Security enforced for `userId`: switches to the
    * non-privileged `qauym_user` role inside a transaction.
    */
   asUser<T>(userId: string, fn: (q: Queryable) => Promise<T>): Promise<T>;
-  /** Multi-statement SQL without parameters (migrations). */
-  exec(sql: string): Promise<void>;
   close(): Promise<void>;
   kind: 'pglite' | 'postgres';
 }
@@ -49,8 +51,12 @@ async function createPglite(dataDir?: string): Promise<Database> {
     parsers: { 1082: identity, 20: (v: string) => Number(v), 1700: (v: string) => Number(v) },
   });
   await pg.waitReady;
-  const wrap = (q: { query: (t: string, p?: unknown[]) => Promise<{ rows: unknown[] }> }): Queryable => ({
+  const wrap = (q: {
+    query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
+    exec: (sql: string) => Promise<unknown>;
+  }): Transaction => ({
     query: async <T,>(text: string, params?: unknown[]) => (await q.query(text, params)).rows as T[],
+    exec: async (sql) => { await q.exec(sql); },
   });
   const base = wrap(pg);
   const db: Database = {
@@ -63,9 +69,7 @@ async function createPglite(dataDir?: string): Promise<Database> {
         await tx.query("select set_config('app.user_id', $1, true)", [userId]);
         return fn(wrap(tx));
       }),
-    exec: async (sql) => {
-      await pg.exec(sql);
-    },
+    exec: base.exec,
     close: () => pg.close(),
   };
   await runMigrations(db);
@@ -95,9 +99,10 @@ function createPostgres(url: string): Database {
     onnotice: () => {},
   });
   type Unsafe = { unsafe: (t: string, p?: unknown[]) => Promise<unknown> };
-  const wrap = (s: Unsafe): Queryable => ({
+  const wrap = (s: Unsafe): Transaction => ({
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     query: async <T,>(text: string, params?: unknown[]) => (await s.unsafe(text, (params ?? []) as any[])) as T[],
+    exec: async (text) => { await s.unsafe(text); },
   });
   const base = wrap(sql as unknown as Unsafe);
   return {
@@ -112,9 +117,7 @@ function createPostgres(url: string): Database {
         await tt.unsafe("select set_config('app.user_id', $1, true)", [userId]);
         return fn(wrap(tt));
       }) as unknown as Promise<never>,
-    exec: async (text) => {
-      await sql.unsafe(text).simple();
-    },
+    exec: base.exec,
     close: () => sql.end({ timeout: 5 }),
   };
 }

@@ -32,7 +32,7 @@ export async function authSettings(): Promise<AuthSettings> {
   try {
     const res = await fetch(`${env.supabase.url}/auth/v1/settings`, {
       headers: { apikey: env.supabase.publishableKey },
-      next: { revalidate: 300 },
+      cache: 'no-store',
       signal: AbortSignal.timeout(5000),
     });
     if (!res.ok) return none;

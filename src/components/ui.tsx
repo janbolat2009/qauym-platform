@@ -14,11 +14,11 @@ export function PageHeader({ title, description, actions, eyebrow, back }: {
             <ChevronLeft className="size-4" aria-hidden /> {back.label}
           </Link>
         ) : null}
-        {eyebrow ? <div className="mb-1 text-sm font-semibold text-calm">{eyebrow}</div> : null}
-        <h1 className="text-[1.75rem] leading-[1.15] text-ink sm:text-h1">{title}</h1>
+        {eyebrow ? <div className="mb-1 wrap-break-word text-sm font-semibold text-calm">{eyebrow}</div> : null}
+        <h1 className="wrap-break-word text-[1.75rem] leading-[1.15] text-ink sm:text-h1">{title}</h1>
         {description ? <p className="mt-2 max-w-2xl text-[0.95rem] text-muted">{description}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 sm:max-w-[42%]">{actions}</div> : null}
     </header>
   );
 }
@@ -43,7 +43,7 @@ export function Card({ children, className, as: Tag = 'div', ...rest }: { childr
 
 export function EmptyState({ icon: Icon = Info, title, text, action, className }: { icon?: LucideIcon; title: string; text?: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <div className={clsx('flex flex-col items-start gap-1 rounded-[var(--radius-card)] border border-dashed border-line-strong px-5 py-7 sm:flex-row sm:items-center sm:gap-4', className)}>
+    <div className={clsx('flex flex-col items-start gap-1 rounded-[var(--radius-card)] border border-line-strong bg-surface px-4 py-5 sm:flex-row sm:items-center sm:gap-4', className)}>
       <span className="mb-2 grid size-10 shrink-0 place-items-center rounded-full bg-mist-soft text-forest sm:mb-0"><Icon className="size-5" aria-hidden /></span>
       <div className="min-w-0 flex-1">
         <p className="font-semibold text-ink">{title}</p>
@@ -128,7 +128,7 @@ export function TextField({ label, name, hint, id, className, ...rest }: FieldBa
   const fid = id ?? `f-${name}`;
   return (
     <div className={clsx('field', className)}>
-      <label className="label" htmlFor={fid}>{label}{rest.required ? <span className="text-danger"> *</span> : null}</label>
+      <label className="label" htmlFor={fid}>{label}{rest.required ? <span aria-hidden className="text-danger"> *</span> : null}</label>
       <input id={fid} name={name} className="input" aria-describedby={hint ? `${fid}-hint` : undefined} {...rest} />
       {hint ? <p id={`${fid}-hint`} className="hint">{hint}</p> : null}
     </div>
@@ -138,7 +138,7 @@ export function TextArea({ label, name, hint, id, className, ...rest }: FieldBas
   const fid = id ?? `f-${name}`;
   return (
     <div className={clsx('field', className)}>
-      <label className="label" htmlFor={fid}>{label}{rest.required ? <span className="text-danger"> *</span> : null}</label>
+      <label className="label" htmlFor={fid}>{label}{rest.required ? <span aria-hidden className="text-danger"> *</span> : null}</label>
       <textarea id={fid} name={name} className="input" aria-describedby={hint ? `${fid}-hint` : undefined} {...rest} />
       {hint ? <p id={`${fid}-hint`} className="hint">{hint}</p> : null}
     </div>
@@ -148,7 +148,7 @@ export function SelectField({ label, name, hint, id, className, options, ...rest
   const fid = id ?? `f-${name}`;
   return (
     <div className={clsx('field', className)}>
-      <label className="label" htmlFor={fid}>{label}{rest.required ? <span className="text-danger"> *</span> : null}</label>
+      <label className="label" htmlFor={fid}>{label}{rest.required ? <span aria-hidden className="text-danger"> *</span> : null}</label>
       <select id={fid} name={name} className="input" aria-describedby={hint ? `${fid}-hint` : undefined} {...rest}>
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>

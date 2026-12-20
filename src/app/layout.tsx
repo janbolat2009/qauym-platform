@@ -1,22 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import { Onest, Montserrat } from "next/font/google";
+import "@fontsource-variable/onest";
+import "@fontsource-variable/montserrat";
 import "./globals.css";
 import { cookies } from 'next/headers';
-
-// Headings: Onest — a Cyrillic-first grotesque; cyrillic-ext carries the Kazakh letters Ә Ғ Қ Ң Ө Ұ Ү Һ І.
-const onest = Onest({
-  variable: "--font-onest",
-  subsets: ["latin", "cyrillic", "cyrillic-ext"],
-  display: "swap", // variable font: weights 100–900, headings use 650
-});
-
-// Body: Montserrat (kept from the brand), with Cyrillic and Kazakh coverage.
-const montserrat = Montserrat({
-  variable: "--font-montserrat",
-  subsets: ["latin", "cyrillic", "cyrillic-ext"],
-  weight: ["400", "500", "600", "700", "800"],
-  display: "swap",
-});
 
 const appUrl = process.env.APP_URL || "http://localhost:3000";
 
@@ -46,7 +32,7 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const language=(await cookies()).get('kaum_language')?.value;
   return (
-    <html lang={language==='en'?'en':language==='kz'?'kk':'ru'} className={`${onest.variable} ${montserrat.variable} h-full`}>
+    <html lang={language==='en'?'en':language==='kz'?'kk':'ru'} className="h-full">
       <body className="min-h-full">{children}</body>
     </html>
   );

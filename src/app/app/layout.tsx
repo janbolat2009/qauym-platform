@@ -16,6 +16,11 @@ export default async function AppLayout({ children }: LayoutProps<'/app'>) {
   const lang = languageOf((await cookies()).get('kaum_language')?.value);
   const t = (value: string) => translate(lang, value);
   const db = await getDb();
+  const mobileLabel = (label: string) => {
+    if (label !== 'Программы') return t(label);
+    if (lang === 'en') return 'Programs';
+    return lang === 'kz' ? 'Бағдар­ламалар' : 'Про­граммы';
+  };
   // No long-running worker: due reminders are processed after responses and by cron.
   after(maybeRunMaintenance);
   const [[{ n }], recent] = await Promise.all([
@@ -29,10 +34,10 @@ export default async function AppLayout({ children }: LayoutProps<'/app'>) {
     <AppShell
       groups={buildNav(actor).map((g) => ({ ...g, label: t(g.label), items: g.items.map((i) => ({ ...i, label: t(i.label) })) }))}
       footer={FOOTER_NAV.map((i) => ({ ...i, label: t(i.label) }))}
-      mobile={mobileNav(actor).map((i) => ({ ...i, label: t(i.label) }))}
+      mobile={mobileNav(actor).map((i) => ({ ...i, label: mobileLabel(i.label) }))}
       unread={n}
       notifications={recent}
-      workspaces={workspaces(actor)}
+      workspaces={workspaces(actor).map((workspace) => ({ ...workspace, label: t(workspace.label), hint: t(workspace.hint) }))}
       user={{ name: actor.displayName, avatarUrl: actor.avatarUrl, roles: roles.length ? roles : ['Участник'] }}
       language={lang}>
       {children}

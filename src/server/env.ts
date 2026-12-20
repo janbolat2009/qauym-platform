@@ -23,7 +23,7 @@ export const env = {
     /** "true": only members of the QAUYM Discord server may enter the platform. */
     requireMembership: process.env.REQUIRE_DISCORD_MEMBERSHIP === 'true',
   },
-  inviteUrl: process.env.NEXT_PUBLIC_DISCORD_INVITE_URL || 'https://discord.gg/VTpPy7WfA',
+  inviteUrl: process.env.DISCORD_INVITE_URL || process.env.NEXT_PUBLIC_DISCORD_INVITE_URL || 'https://discord.gg/VTpPy7WfA',
   /** Verified e-mail addresses that become Platform Administrators on first sign-in. */
   bootstrapAdminEmails: list(process.env.BOOTSTRAP_ADMIN_EMAILS),
   search: {

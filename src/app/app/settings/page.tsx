@@ -1,10 +1,12 @@
 import type { Metadata } from 'next';
 import { pageCtx } from '@/server/page';
-import { settingsAction, logoutAction, changeLanguageAction } from '@/app/actions/auth';
+import { settingsAction, logoutAction } from '@/app/actions/auth';
 import { env } from '@/server/env';
 import { getAuthUser } from '@/server/auth/session';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
+import { languageOf } from '@/lib/interface-language';
+import { LanguagePicker } from '@/components/language-picker';
 import { AvatarUpload } from '@/components/avatar-upload';
 import { EXAMS, roleLabels } from '@/server/authz';
 import { ActionForm, SubmitButton } from '@/components/forms';
@@ -20,7 +22,7 @@ export const dynamic = 'force-dynamic';
 export default async function SettingsPage() {
   const { actor, db } = await pageCtx();
   const [p] = await db.query(`select display_name, avatar_url, exam_tracks, goal, headline, bio, profile_public, notify_inapp, notify_reminders, email,notify_meetings,notify_deadlines,notify_assignments,notify_announcements,notify_daily from profiles where id=$1`, [actor.id]);
-  const lang=(await cookies()).get('kaum_language')?.value??'ru';
+  const language = languageOf((await cookies()).get('kaum_language')?.value);
   const user = await getAuthUser();
   const PROVIDERS: Record<string, string> = { discord: 'Discord', google: 'Google', email: 'Почта' };
   const identities = (user?.identities ?? []).map((i) => ({ id: i.identity_id ?? i.id, provider: PROVIDERS[i.provider] ?? i.provider, since: i.created_at }));
@@ -38,10 +40,7 @@ export default async function SettingsPage() {
       </Card>
       <Card className="mb-5"><AvatarUpload/></Card>
       <Card className="mb-5">
-        <h2 className="text-lg">Язык / Language / Тіл</h2>
-        <form action={changeLanguageAction} className="mt-3 flex gap-2">
-          {['ru','en','kz'].map(l=><button key={l} name="lang" value={l} className="chip" aria-pressed={lang===l}>{l.toUpperCase()}</button>)}
-        </form>
+        <LanguagePicker language={language} />
       </Card>
       <Card className="mb-5">
         <h2 className="text-lg">Способы входа</h2>
