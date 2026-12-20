@@ -182,6 +182,10 @@ const ui:Record<string,[string,string]> = {
   'Страница недоступна': ['Page unavailable', 'Бет қолжетімсіз'],
   'Проверьте адрес или вернитесь к обзору кабинета.': ['Check the address or return to the workspace overview.', 'Мекенжайды тексеріңіз немесе кабинет шолуына оралыңыз.'],
   'К обзору': ['Back to overview', 'Шолуға оралу'],
+  'Непрочитанные': ['Unread', 'Оқылмаған'],
+  'Всё прочитано': ['All caught up', 'Барлығы оқылды'],
+  'Не удалось сохранить. Попробуйте снова.': ['Could not save. Try again.', 'Сақтау мүмкін болмады. Қайталап көріңіз.'],
+  'Здесь появятся напоминания о встречах, заданиях и событиях.': ['Meeting reminders, assignments and events will appear here.', 'Мұнда кездесулер, тапсырмалар мен іс-шаралар туралы еске салулар пайда болады.'],
 };
 export function translate(lang:Language,value:string) {
   return lang==='ru'?value:ui[value]?.[lang==='en'?0:1]??value;

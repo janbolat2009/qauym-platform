@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import Link, { useLinkStatus } from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useDragControls, useReducedMotion } from 'motion/react';
@@ -38,9 +38,35 @@ function activeHref(pathname: string, items: NavItem[]) {
   return items.filter((i) => isActive(pathname, i.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
 }
 
+function trapDialogFocus(event: ReactKeyboardEvent<HTMLDialogElement>) {
+  if (event.key !== 'Tab') return;
+  const controls = event.currentTarget.querySelectorAll<HTMLElement>('a[href], button:not([disabled])');
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last?.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first?.focus();
+  }
+}
+
 function NavigationPending() {
   const { pending } = useLinkStatus();
   return <Loader2 aria-hidden className={clsx('ml-auto size-3.5 shrink-0 motion-safe:animate-spin', pending ? 'opacity-70' : 'opacity-0')} />;
+}
+
+function MobileNavIcon({ icon: Icon, active }: { icon: typeof Home; active: boolean }) {
+  const { pending } = useLinkStatus();
+  const reduce = useReducedMotion();
+  return <motion.span className="grid place-items-center" key={active ? 'active' : 'idle'}
+    initial={reduce || !active ? false : { y: 3, scale: 0.82 }}
+    animate={{ y: 0, scale: 1 }}
+    transition={{ duration: reduce ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
+    aria-busy={pending}>
+    {pending ? <Loader2 className="size-5 motion-safe:animate-spin" aria-hidden /> : <Icon className="size-5" aria-hidden />}
+  </motion.span>;
 }
 
 function Initials({ name, url, size = 32 }: { name: string; url: string | null; size?: number }) {
@@ -142,7 +168,7 @@ function NavContent({ groups, pathname }: { groups: NavGroup[]; pathname: string
               const on = item.href === active;
               return (
                 <li key={item.href}>
-                  <Link href={item.href} aria-current={on ? 'page' : undefined}
+                  <Link href={item.href} prefetch={true} aria-current={on ? 'page' : undefined}
                     className={clsx('group flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-150',
                       on ? 'bg-white/12 font-semibold text-white' : 'text-[#c9dad0] hover:bg-white/6 hover:text-white')}>
                     <Icon className={clsx('size-[18px] shrink-0', on ? 'text-mint' : 'text-[#88a898] group-hover:text-[#c9dad0]')} aria-hidden />
@@ -248,77 +274,86 @@ function Breadcrumbs({ pathname, language }: { pathname: string; language: Langu
 }
 
 // ───────────── Notification center ─────────────
-function formatWhen(iso: string) {
-  const d = new Date(iso);
-  const mins = Math.round((Date.now() - d.getTime()) / 60000);
-  if (mins < 1) return 'только что';
-  if (mins < 60) return `${mins} мин назад`;
-  if (mins < 60 * 24) return `${Math.round(mins / 60)} ч назад`;
-  return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'Asia/Almaty' });
-}
-
 function NotificationCenter({ unread, items, language }: { unread: number; items: ShellNotification[]; language: Language }) {
   const t = (value: string) => translate(language, value);
-  const { open, setOpen, ref: menuRef, trigger } = usePopover();
-  const reduce = useReducedMotion();
-  const router = useRouter();
-  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const backdrop = useRef(false);
+  const pathname = usePathname();
   const [marking, setMarking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const close = () => dialog.current?.close();
+  useEffect(() => { dialog.current?.close(); }, [pathname]);
   const markAll = async () => {
     setMarking(true);
-    await markNotificationsReadAction();
-    setMarking(false);
-    router.refresh();
+    setFailed(false);
+    try {
+      await markNotificationsReadAction();
+    } catch {
+      setFailed(true);
+    } finally {
+      setMarking(false);
+    }
   };
+  const date = new Intl.DateTimeFormat(language === 'kz' ? 'kk-KZ' : language === 'en' ? 'en-GB' : 'ru-RU',
+    { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return (
-    <div className="relative">
-      <button ref={trigger} type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id}
-        className="btn btn-ghost relative !min-h-10 !px-2.5" aria-label={unread ? `${t('Уведомления')} (${unread})` : t('Уведомления')}>
+    <>
+      <button type="button" onClick={() => dialog.current?.showModal()} aria-haspopup="dialog" aria-controls="notification-center"
+        className="btn btn-secondary relative !min-h-10 !px-2.5" aria-label={unread ? `${t('Уведомления')} (${unread})` : t('Уведомления')}>
         <Bell className="size-5" aria-hidden />
-        {unread ? <span className="tabular absolute right-1 top-1 grid min-w-[18px] place-items-center rounded-full bg-gold px-1 text-[0.65rem] font-bold leading-[18px] text-white">{unread > 9 ? '9+' : unread}</span> : null}
+        {unread > 0 && <span className="tabular absolute -right-1 -top-1 grid min-w-4 place-items-center rounded-full bg-forest px-1 text-[0.6rem] font-bold leading-4 text-white">{unread > 9 ? '9+' : unread}</span>}
       </button>
-      <AnimatePresence>
-        {open ? (
-          <motion.div ref={menuRef} id={id} role="dialog" aria-label={t('Уведомления')} {...menuMotion(reduce)} style={{ transformOrigin: 'top right' }}
-            className="fixed inset-x-3 top-16 z-50 overflow-hidden rounded-xl border border-line bg-surface shadow-[var(--shadow-lift)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[380px]">
-            <div className="flex min-h-14 items-center justify-between gap-3 border-b border-line px-4">
-              <h2 className="text-h3">{t('Уведомления')}</h2>
-              {unread ? (
-                <button type="button" onClick={markAll} disabled={marking} className="btn btn-ghost btn-sm">
-                  {marking ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Check className="size-3.5" aria-hidden />} {t('Прочитать все')}
-                </button>
-              ) : null}
+      <dialog ref={dialog} id="notification-center" className="mobile-sheet notification-sheet" aria-labelledby="notification-heading"
+        onKeyDown={trapDialogFocus}
+        onPointerDown={(event) => { backdrop.current = event.target === event.currentTarget; }}
+        onClick={(event) => { if (backdrop.current && event.target === event.currentTarget) close(); }}>
+        <div className="flex max-h-[inherit] min-h-0 flex-col">
+          <div className="grid h-6 shrink-0 place-items-center sm:hidden" aria-hidden><span className="h-1 w-9 rounded-full bg-line-strong" /></div>
+          <div className="flex items-center gap-3 border-b border-line px-5 py-4">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-line bg-mist-soft text-forest"><Bell className="size-5" aria-hidden /></span>
+            <div className="min-w-0 flex-1">
+              <h2 id="notification-heading" className="text-h2">{t('Уведомления')}</h2>
+              <p className="text-xs text-subtle">{unread ? `${t('Непрочитанные')}: ${unread}` : t('Всё прочитано')}</p>
             </div>
+            <button type="button" autoFocus className="btn btn-ghost !px-2" onClick={close} aria-label={t('Закрыть меню')}><X className="size-5" aria-hidden /></button>
+          </div>
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-3 py-3">
+            {unread > 0 && <div className="mb-2 flex justify-end px-1">
+              <button type="button" onClick={markAll} disabled={marking} aria-busy={marking} className="btn btn-ghost btn-sm">
+                {marking ? <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden /> : <Check className="size-4" aria-hidden />}{t('Прочитать все')}
+              </button>
+            </div>}
+            {failed && <p role="alert" className="mb-3 px-2 text-sm text-danger">{t('Не удалось сохранить. Попробуйте снова.')}</p>}
             {items.length ? (
-              <ul className="row-list max-h-[min(60dvh,420px)] overflow-y-auto">
-                {items.map((n) => {
-                  const body = (
-                    <>
-                      <span aria-hidden className={clsx('mt-1.5 size-2 shrink-0 rounded-full', n.read ? 'bg-transparent' : 'bg-gold')} />
-                      <span className="min-w-0 flex-1">
-                        <span className={clsx('block text-sm', n.read ? 'text-muted' : 'font-semibold text-ink')}>{n.title}</span>
-                        {n.body ? <span className="mt-0.5 line-clamp-2 block text-xs text-subtle">{n.body}</span> : null}
-                        <span className="mt-1 block text-xs text-subtle">{formatWhen(n.created_at)}</span>
-                      </span>
-                    </>
-                  );
-                  return (
-                    <li key={n.id}>
-                      {n.link ? <Link href={n.link} onClick={() => setOpen(false)} className="row-link !items-start">{body}</Link> : <div className="row-link !items-start">{body}</div>}
-                    </li>
-                  );
+              <ul className="grid gap-2">
+                {items.map((item) => {
+                  const content = <>
+                    <span className={clsx('mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg', item.read ? 'bg-ivory text-subtle' : 'bg-mist text-forest')}><Bell className="size-4" aria-hidden /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className={clsx('block wrap-break-word text-sm', item.read ? 'font-medium' : 'font-semibold')}>{item.title}</span>
+                      {item.body && <span className="mt-1 line-clamp-3 block text-xs leading-relaxed text-muted">{item.body}</span>}
+                      <time dateTime={item.created_at} className="mt-2 block text-[0.68rem] text-subtle">{date.format(new Date(item.created_at))}</time>
+                    </span>
+                    {!item.read && <span className="mt-2 size-1.5 shrink-0 rounded-full bg-forest" aria-label={t('Непрочитанные')} />}
+                  </>;
+                  return <li key={item.id} className={clsx('notification-item rounded-xl border', item.read ? 'border-line bg-surface' : 'border-sage bg-mist-soft/40')}>
+                    {item.link ? <Link href={item.link} onNavigate={close} className="flex items-start gap-3 rounded-xl p-3 hover:bg-mist-soft">{content}</Link>
+                      : <div className="flex items-start gap-3 p-3">{content}</div>}
+                  </li>;
                 })}
               </ul>
-            ) : (
-              <p className="px-4 py-8 text-center text-sm text-muted">{t('Новых уведомлений нет.')}</p>
-            )}
-            <Link href="/app/notifications" onClick={() => setOpen(false)} className="block border-t border-line px-4 py-3 text-center text-sm font-semibold text-forest hover:bg-mist-soft">
-              {t('Все уведомления')}
-            </Link>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-    </div>
+            ) : <div className="px-4 py-9 text-center">
+              <span className="mx-auto mb-4 grid size-16 place-items-center rounded-2xl border border-line-strong bg-ivory text-calm"><Bell className="size-7" strokeWidth={1.5} aria-hidden /></span>
+              <h3 className="text-h3">{t('Новых уведомлений нет.')}</h3>
+              <p className="mx-auto mt-2 max-w-xs text-sm leading-relaxed text-muted">{t('Здесь появятся напоминания о встречах, заданиях и событиях.')}</p>
+            </div>}
+          </div>
+          <div className="notification-footer shrink-0 border-t border-line bg-ivory/60 p-4">
+            <Link href="/app/notifications" onNavigate={close} className="btn btn-secondary w-full">{t('Все уведомления')}<ChevronRight className="size-4" aria-hidden /></Link>
+          </div>
+        </div>
+      </dialog>
+    </>
   );
 }
 
@@ -412,19 +447,7 @@ function MobileSheet({ dialog, groups, footer, pathname, language }: {
   const active = activeHref(pathname, [...groups.flatMap((group) => group.items), ...footer]);
   return (
     <dialog ref={dialog} id="more-sheet" className="mobile-sheet lg:hidden" aria-labelledby="more-heading"
-      onKeyDown={(event) => {
-        if (event.key !== 'Tab') return;
-        const controls = event.currentTarget.querySelectorAll<HTMLElement>('a[href], button:not([disabled])');
-        const first = controls[0];
-        const last = controls[controls.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last?.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first?.focus();
-        }
-      }}
+      onKeyDown={trapDialogFocus}
       onPointerDown={(event) => { backdrop.current = event.target === event.currentTarget; }}
       onClick={(event) => { if (backdrop.current && event.target === event.currentTarget) close(); }}>
       <motion.div className="flex max-h-[inherit] min-h-0 flex-col bg-surface"
@@ -454,34 +477,16 @@ function MobileSheet({ dialog, groups, footer, pathname, language }: {
           </button>
         </div>
         <div className="mobile-sheet-scroll min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5">
-          <nav aria-label={t('Дополнительные разделы')}>
-            {groups.map((group) => (
-              <section key={group.label} className="border-b border-line py-3">
-                <h3 className="mb-1 px-2 text-xs font-semibold text-subtle">{group.label}</h3>
-                <ul className="grid grid-cols-2 gap-1">
-                  {group.items.map((item) => {
-                    const Icon = ICONS[item.icon];
-                    return (
-                      <li key={item.href} className="min-w-0">
-                        <Link href={item.href} onNavigate={close} aria-current={item.href === active ? 'page' : undefined}
-                          className="workspace-control flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium leading-tight text-ink hover:bg-ivory aria-[current=page]:bg-mist-soft aria-[current=page]:text-forest">
-                          <Icon className="size-4 shrink-0 text-calm" aria-hidden />
-                          <span className="min-w-0 wrap-break-word">{item.label}</span>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
-            <ul className="grid grid-cols-2 gap-1 pt-2">
-              {footer.map((item) => {
+          <nav aria-label={t('Дополнительные разделы')} className="py-4">
+            <ul className="grid grid-cols-3 gap-2">
+              {[...groups.flatMap((group) => group.items), ...footer].map((item) => {
                 const Icon = ICONS[item.icon];
                 return (
-                  <li key={item.href}>
-                    <Link href={item.href} onNavigate={close} aria-current={item.href === active ? 'page' : undefined}
-                      className="workspace-control flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium hover:bg-ivory aria-[current=page]:bg-mist-soft">
-                      <Icon className="size-4 shrink-0 text-calm" aria-hidden /> {item.label}
+                  <li key={item.href} className="min-w-0">
+                    <Link href={item.href} prefetch={true} onNavigate={close} aria-current={item.href === active ? 'page' : undefined}
+                      className="workspace-control more-tile">
+                      <span className="more-tile-icon"><Icon className="size-6" strokeWidth={1.6} aria-hidden /></span>
+                      <span className="min-w-0 wrap-break-word">{item.label}</span>
                     </Link>
                   </li>
                 );
@@ -594,12 +599,12 @@ export function AppShell({ groups, footer, mobile, user, unread, notifications, 
             const on = item.href === mobileActive;
             return (
               <li key={item.href} className="min-w-0">
-                <Link href={item.href} aria-current={on ? 'page' : undefined}
+                <Link href={item.href} prefetch={true} aria-current={on ? 'page' : undefined}
                   className={clsx('workspace-control mobile-nav-item', on ? 'text-forest' : 'text-subtle')}>
                   <span className="relative isolate grid h-7 w-11 shrink-0 place-items-center">
                     {on && <motion.span aria-hidden layoutId={reduce ? undefined : 'mobile-nav-active'}
                       transition={{ duration: reduce ? 0 : 0.2 }} className="absolute inset-0 -z-10 rounded-lg bg-mist-soft" />}
-                    <Icon className="size-5" aria-hidden />
+                    <MobileNavIcon icon={Icon} active={on} />
                   </span>
                   <span className="max-w-full wrap-break-word">{item.label}</span>
                 </Link>

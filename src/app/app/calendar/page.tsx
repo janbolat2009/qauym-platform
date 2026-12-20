@@ -84,10 +84,10 @@ export default async function CalendarPage({ searchParams }: PageProps<'/app/cal
         { value: 'list', label: t('Список'), href: href({ view: 'list', date: view === 'list' ? anchor : today }) },
       ]} />
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Link href={href({ date: prev })} className="btn btn-secondary btn-sm !px-2.5" aria-label={t('Назад')}><ChevronLeft className="size-4" aria-hidden /></Link>
           <Link href={href({ date: next })} className="btn btn-secondary btn-sm !px-2.5" aria-label={t('Вперёд')}><ChevronRight className="size-4" aria-hidden /></Link>
-          <h2 className="ml-1 font-display text-xl font-extrabold first-letter:uppercase" aria-live="polite">{title}</h2>
+          <h2 className="ml-1 min-w-0 flex-1 wrap-break-word font-display text-xl font-extrabold first-letter:uppercase" aria-live="polite">{title}</h2>
           <Link href={href({ date: today })} className="btn btn-ghost btn-sm ml-auto lg:ml-2">{t('Сегодня')}</Link>
         </div>
         <div className="flex flex-wrap gap-2" role="group" aria-label={t('Фильтры')}>

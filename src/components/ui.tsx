@@ -43,7 +43,7 @@ export function Card({ children, className, as: Tag = 'div', ...rest }: { childr
 
 export function EmptyState({ icon: Icon = Info, title, text, action, className }: { icon?: LucideIcon; title: string; text?: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <div className={clsx('flex flex-col items-start gap-1 rounded-[var(--radius-card)] bg-mist-soft/45 px-4 py-5 sm:flex-row sm:items-center sm:gap-4', className)}>
+    <div className={clsx('flex flex-col items-start gap-1 rounded-[var(--radius-card)] border border-line-strong bg-surface px-4 py-5 sm:flex-row sm:items-center sm:gap-4', className)}>
       <span className="mb-2 grid size-10 shrink-0 place-items-center rounded-full bg-mist-soft text-forest sm:mb-0"><Icon className="size-5" aria-hidden /></span>
       <div className="min-w-0 flex-1">
         <p className="font-semibold text-ink">{title}</p>

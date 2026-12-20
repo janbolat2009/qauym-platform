@@ -28,6 +28,7 @@ async function oauth(provider: 'discord' | 'google') {
     options: {
       redirectTo: authCallbackUrl(),
       scopes: provider === 'discord' ? discordScopes() : undefined,
+      queryParams: provider === 'google' ? { prompt: 'select_account' } : undefined,
       skipBrowserRedirect: true,
     },
   });
@@ -155,9 +156,10 @@ export async function settingsAction(_prev: ActionResult, fd: FormData): Promise
 }
 
 export async function markNotificationsReadAction() {
-  await act(async ({ q, actor }) => {
+  const result = await act(async ({ q, actor }) => {
     await q.query(`update notifications set read_at = now() where user_id = $1 and read_at is null`, [actor.id]);
   });
+  if (!result?.ok) throw new Error('Could not update notifications');
   revalidatePath('/app', 'layout');
 }
 
