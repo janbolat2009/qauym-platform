@@ -74,7 +74,7 @@ export default async function Dashboard() {
   ].slice(0, 4);
 
   return (
-    <div>
+    <div className="rise">
       <header className="mb-8 flex items-center gap-4 sm:gap-5">
         <Avatar name={actor.displayName} url={actor.avatarUrl} size={64} />
         <div className="min-w-0">
