@@ -34,13 +34,13 @@ export function LanguagePicker({ language }: { language: Language }) {
   return (
     <div className="language-picker" aria-busy={pending}>
       <p id={id} className="mb-2 text-xs font-semibold text-subtle">{translate(language, 'Язык интерфейса')}</p>
-      <div className="grid grid-cols-3 gap-1 rounded-lg bg-ivory p-1" role="group" aria-labelledby={id}>
+      <div className="lang-track grid grid-cols-3 gap-1" role="group" aria-labelledby={id}>
         {LANGUAGES.map(({ value, name, tag }) => (
           <button key={value} type="button" lang={tag} aria-pressed={value === language}
             aria-disabled={pending || undefined} onClick={() => choose(value)}
-            className="workspace-control relative isolate min-h-10 min-w-0 rounded-md px-1 text-xs font-semibold text-muted aria-pressed:text-forest">
+            className="lang-btn workspace-control relative isolate min-h-10 min-w-0 rounded-lg px-1 text-xs font-semibold text-muted aria-pressed:text-forest">
             {value === language && <motion.span aria-hidden layoutId={reduce ? undefined : id}
-              transition={{ duration: reduce ? 0 : 0.18 }} className="absolute inset-0 -z-10 rounded-md bg-surface shadow-soft" />}
+              transition={{ duration: reduce ? 0 : 0.18 }} className="lang-thumb absolute inset-0 -z-10" />}
             {name}
           </button>
         ))}

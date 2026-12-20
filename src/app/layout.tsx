@@ -3,6 +3,7 @@ import "@fontsource-variable/onest";
 import "@fontsource-variable/montserrat";
 import "./globals.css";
 import { cookies } from 'next/headers';
+import Script from 'next/script';
 
 const appUrl = process.env.APP_URL || "http://localhost:3000";
 
@@ -29,11 +30,17 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+// Applies the saved theme before first paint so a dark cabinet never flashes white.
+const THEME_BOOT = "try{if(localStorage.getItem('qauym.theme')==='dark')document.documentElement.dataset.theme='dark'}catch(e){}";
+
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const language=(await cookies()).get('kaum_language')?.value;
   return (
-    <html lang={language==='en'?'en':language==='kz'?'kk':'ru'} className="h-full">
-      <body className="min-h-full">{children}</body>
+    <html lang={language==='en'?'en':language==='kz'?'kk':'ru'} className="h-full" suppressHydrationWarning>
+      <body className="min-h-full">
+        <Script id="theme-boot" strategy="beforeInteractive">{THEME_BOOT}</Script>
+        {children}
+      </body>
     </html>
   );
 }

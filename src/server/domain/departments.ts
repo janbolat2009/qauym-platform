@@ -289,6 +289,23 @@ export async function createDepartmentTask(q: Queryable, a: Actor, slug: string,
   return row.id;
 }
 
+/** Leadership who run work across departments (the same roles row-level security allows) keep their own tasks outside any department. */
+export const canCreatePersonalTask = (a: Actor) => hasRole(a, 'chief_of_staff') || hasRole(a, 'ceo') || isPlatformAdmin(a);
+
+const personalTaskSchema = taskSchema.omit({ assigneeId: true, projectId: true });
+
+/** A task for yourself: no department, assigned to you, visible in "Мои задачи". */
+export async function createPersonalTask(q: Queryable, a: Actor, input: z.input<typeof personalTaskSchema>) {
+  if (!canCreatePersonalTask(a)) throw forbidden('Личные задачи создают руководители организации');
+  const t = parse(personalTaskSchema, input);
+  const row = await rlsOne<{ id: string }>(q, a,
+    `insert into department_tasks (department_id, title, description, assignee_id, due_date, priority, created_by)
+     values (null, $1, $2, $3, $4, $5, $3) returning id`,
+    [t.title, t.description, a.id, t.dueDate || null, t.priority]);
+  await audit(q, a.id, 'task.create', { type: 'task', id: row.id }, { title: t.title, personal: true });
+  return row.id;
+}
+
 export async function getTask(q: Queryable, a: Actor, id: string) {
   const [t] = await q.query(
     `select t.*, d.slug as dept_slug, d.name as dept_name, p.display_name as assignee, p.avatar_url as assignee_avatar,
@@ -309,7 +326,8 @@ export async function getTask(q: Queryable, a: Actor, id: string) {
     ? await q.query<{ id: string; display_name: string }>(
       `select p.id, p.display_name from department_memberships m join profiles p on p.id = m.user_id
         where m.department_id = $1 and m.ended_at is null order by p.display_name`, [t.department_id])
-    : [];
+    // a task outside departments keeps its current assignee when edited
+    : manage && t.assignee_id ? [{ id: t.assignee_id as string, display_name: t.assignee as string }] : [];
   return { task: t, comments, canManage: manage, canUpdateStatus: manage || t.assignee_id === a.id, members };
 }
 
@@ -361,7 +379,7 @@ export async function commentTask(q: Queryable, a: Actor, id: string, body: stri
 /** Tasks assigned to me across departments, for the personal dashboard. */
 export async function myTasks(q: Queryable, a: Actor, limit = 20) {
   return q.query(
-    `select t.id, t.title, t.status, t.priority, t.due_date, d.name as dept_name, d.slug as dept_slug
+    `select t.id, t.title, t.status, t.priority, t.due_date, t.created_by, d.name as dept_name, d.slug as dept_slug
        from department_tasks t left join departments d on d.id = t.department_id
       where t.assignee_id = $1 and t.status <> 'done'
       order by t.due_date nulls last, t.created_at desc limit $2`, [a.id, limit]);

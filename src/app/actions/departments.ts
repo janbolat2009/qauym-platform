@@ -2,7 +2,7 @@
 
 import { act, bool, opt, str, type ActionResult } from '@/server/action';
 import {
-  addDepartmentMember, addDepartmentResource, cancelDepartmentEvent, commentTask, createDepartmentEvent, createDepartmentTask, createProject,
+  addDepartmentMember, addDepartmentResource, cancelDepartmentEvent, commentTask, createDepartmentEvent, createDepartmentTask, createPersonalTask, createProject,
   deleteDepartmentAnnouncement, deleteDepartmentResource, deleteProject, deleteTask, publishDepartmentAnnouncement, removeDepartmentMember,
   setProjectStatus, updateTask, updateTaskStatus,
 } from '@/server/domain/departments';
@@ -33,6 +33,12 @@ export async function createTaskAction(slug: string, _p: Prev, fd: FormData) {
   return act(({ q, actor }) => createDepartmentTask(q, actor, slug, taskInput(fd)), {
     success: 'Задача создана', revalidate: [base(slug), '/app/tasks'],
   });
+}
+
+export async function createPersonalTaskAction(_p: Prev, fd: FormData) {
+  return act(({ q, actor }) => createPersonalTask(q, actor, {
+    title: str(fd, 'title'), description: str(fd, 'description'), dueDate: str(fd, 'dueDate'), priority: (str(fd, 'priority') || 'normal') as 'normal',
+  }), { success: 'Задача добавлена', revalidate: ['/app/tasks', '/app'] });
 }
 
 export async function taskStatusAction(id: string, _p: Prev, fd: FormData) {

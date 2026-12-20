@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import Link, { useLinkStatus } from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useDragControls, useReducedMotion } from 'motion/react';
@@ -8,7 +8,7 @@ import clsx from 'clsx';
 import {
   Bell, BookOpen, Building2, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsUpDown, ClipboardList, FolderKanban,
   GraduationCap, Home, Inbox, LayoutGrid, LifeBuoy, LineChart, Loader2, LogOut, Megaphone, Menu, MessageCircleQuestion,
-  MessagesSquare, PanelLeftClose, Search, Settings, ShieldCheck, Swords, Target, Trophy, UserPlus, Users, Wrench, X, Library, ListChecks,
+  MessagesSquare, Moon, PanelLeftClose, Search, Settings, ShieldCheck, Swords, Target, Trophy, UserPlus, Users, Wrench, X, Library, ListChecks,
 } from 'lucide-react';
 import type { NavGroup, NavIcon, NavItem } from '@/server/nav';
 import type { Workspace } from '@/server/authz';
@@ -16,6 +16,7 @@ import { Logo, Mark } from './brand';
 import { logoutAction, markNotificationsReadAction } from '@/app/actions/auth';
 import { translate, type Language } from '@/lib/interface-language';
 import { LanguagePicker } from './language-picker';
+import { ThemeToggle } from './theme-toggle';
 
 const ICONS: Record<NavIcon, typeof Home> = {
   home: Home, pods: Users, calendar: CalendarDays, assignments: ClipboardList, lessons: BookOpen, practice: Target,
@@ -179,7 +180,7 @@ function WorkspaceSwitcher({ list, pathname, language, compact = false }: { list
 function NavContent({ groups, pathname, compact = false }: { groups: NavGroup[]; pathname: string; compact?: boolean }) {
   const active = activeHref(pathname, groups.flatMap((g) => g.items));
   return (
-    <nav aria-label="Разделы" className="flex-1 overflow-y-auto overflow-x-hidden px-4 pb-4">
+    <nav aria-label="Разделы" className="no-scrollbar flex-1 overflow-y-auto overflow-x-hidden px-4 pb-4">
       {groups.map((g, gi) => (
         <div key={g.label} className={clsx('relative', gi === 0 ? 'mt-4' : 'mt-6')}>
           <div className={clsx('side-fade mb-1 h-4 truncate px-[11px] text-xs font-semibold text-[#88a898]', compact && 'side-fade-off')}>{g.label}</div>
@@ -460,6 +461,14 @@ function CommandPalette({ dialog, shortcuts }: { dialog: RefObject<HTMLDialogEle
   );
 }
 
+/** Long section names get hyphenation points so they wrap inside a narrow tile instead of spilling out of it. */
+const SOFT_BREAKS: Record<string, string> = {
+  'Администрирование': 'Админи\u00ADстри\u00ADрование', 'Администрация': 'Админи\u00ADстрация', 'Administration': 'Admin\u00ADistration',
+  'Департаменты': 'Депар\u00ADтаменты', 'Приглашения': 'Приглаше\u00ADния', 'Организация': 'Организа\u00ADция',
+  'Әкімшілік': 'Әкім\u00ADшілік',
+};
+const softBreaks = (label: string) => SOFT_BREAKS[label] ?? label;
+
 function MobileSheet({ dialog, groups, footer, pathname, language }: {
   dialog: RefObject<HTMLDialogElement | null>; groups: NavGroup[]; footer: NavItem[]; pathname: string; language: Language;
 }) {
@@ -501,25 +510,30 @@ function MobileSheet({ dialog, groups, footer, pathname, language }: {
             <X className="size-5" aria-hidden />
           </button>
         </div>
-        <div className="mobile-sheet-scroll min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5">
+        <div className="mobile-sheet-scroll no-scrollbar min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5">
           <nav aria-label={t('Дополнительные разделы')} className="py-4">
-            <ul className="grid grid-cols-3 gap-2">
-              {[...groups.flatMap((group) => group.items), ...footer].map((item) => {
+            <ul className="grid grid-cols-3 gap-2.5">
+              {[...groups.flatMap((group) => group.items), ...footer].map((item, index) => {
                 const Icon = ICONS[item.icon];
                 return (
-                  <li key={item.href} className="min-w-0">
+                  <li key={item.href} className="more-grid-item min-w-0" style={{ '--i': index } as CSSProperties}>
                     <Link href={item.href} prefetch={true} onNavigate={close} aria-current={item.href === active ? 'page' : undefined}
                       className="workspace-control more-tile">
                       <span className="more-tile-icon"><Icon className="size-6" strokeWidth={1.6} aria-hidden /></span>
-                      <span className="min-w-0 wrap-break-word">{item.label}</span>
+                      <span className="more-tile-label">{softBreaks(item.label)}</span>
                     </Link>
                   </li>
                 );
               })}
             </ul>
           </nav>
-          <div className="py-3"><LanguagePicker language={language} /></div>
-          <form action={logoutAction} className="border-t border-line pt-1">
+          <div className="sheet-rise sheet-row mb-3 flex items-center gap-3 rounded-xl border border-line bg-surface px-3 py-2.5">
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-ivory text-forest"><Moon className="size-[18px]" aria-hidden /></span>
+            <span className="min-w-0 flex-1 text-sm font-semibold">{t('Тёмная тема')}</span>
+            <ThemeToggle language={language} />
+          </div>
+          <div className="sheet-rise pb-3"><LanguagePicker language={language} /></div>
+          <form action={logoutAction} className="sheet-rise border-t border-line pt-1">
             <button className="workspace-control flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-sm font-medium text-danger hover:bg-danger-soft">
               <LogOut className="size-4" aria-hidden /> {t('Выйти')}
             </button>
@@ -622,6 +636,7 @@ export function AppShell({ groups, footer, mobile, user, unread, notifications, 
                 <span className="hidden truncate sm:inline">{t('Поиск')}</span>
                 <kbd className="ml-auto hidden rounded border border-line px-1.5 font-sans text-[0.7rem] sm:block">Ctrl K</kbd>
               </button>
+              <ThemeToggle language={language} className="hidden sm:inline-block" />
               <NotificationCenter unread={unread} items={notifications} language={language} />
             </div>
           </div>
@@ -648,7 +663,7 @@ export function AppShell({ groups, footer, mobile, user, unread, notifications, 
                       transition={{ duration: reduce ? 0 : 0.2 }} className="absolute inset-0 -z-10 rounded-lg bg-mist-soft" />}
                     <MobileNavIcon icon={Icon} active={on} />
                   </span>
-                  <span className="max-w-full wrap-break-word">{item.label}</span>
+                  <span className="mobile-nav-label">{item.label}</span>
                 </Link>
               </li>
             );
@@ -661,7 +676,7 @@ export function AppShell({ groups, footer, mobile, user, unread, notifications, 
                   transition={{ duration: reduce ? 0 : 0.2 }} className="absolute inset-0 -z-10 rounded-lg bg-mist-soft" />}
                 <Menu className="size-5" aria-hidden />
               </span>
-              {t('Ещё')}
+              <span className="mobile-nav-label">{t('Ещё')}</span>
             </button>
           </li>
         </ul>

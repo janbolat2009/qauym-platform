@@ -5,7 +5,7 @@ import { TEST_PERSONAS as T } from './fixtures/seed';
 import { can, canManageDept, canManagePod, canViewDept, loadActor, platformRole, roleLabels, workspaces, homePath, type Actor } from '@/server/authz';
 import { addMember, archivePod, assignMentor, createPod, participantDirectory, podOperationalAnalytics, removeMember, transferMember } from '@/server/domain/pods';
 import { createInvitation, grantOrgRole, revokeOrgRole, orgOverview, people } from '@/server/domain/organization';
-import { addDepartmentMember, createDepartmentTask, departmentOverview, deleteTask, getTask, updateTaskStatus } from '@/server/domain/departments';
+import { addDepartmentMember, canCreatePersonalTask, createDepartmentTask, createPersonalTask, departmentOverview, deleteTask, getTask, myTasks, updateTaskStatus } from '@/server/domain/departments';
 import { applyToProgram, createProgram, decideApplication } from '@/server/domain/programs';
 import { searchInternal } from '@/server/domain/search';
 import { provisionProfile } from '@/server/auth/provision';
@@ -83,6 +83,23 @@ describe('organisation roles and department boundaries', () => {
     await db.tx((q) => deleteTask(q, opsHead, id));
     const [log] = await db.query(`select action from audit_logs where action = 'task.delete' and metadata->>'taskId' = $1`, [id]);
     expect(log).toBeTruthy();
+  });
+
+  it('Chief of Staff keeps personal tasks outside any department; department Heads cannot', async () => {
+    expect(canCreatePersonalTask(cos)).toBe(true);
+    expect(canCreatePersonalTask(mediaHead)).toBe(false);
+    expect(canCreatePersonalTask(participant)).toBe(false);
+    const id = await db.tx((q) => createPersonalTask(q, cos, { title: 'Свериться с департаментами', description: '', priority: 'high', dueDate: '' }));
+    const { task, canManage, canUpdateStatus } = await getTask(db, cos, id);
+    expect(task.department_id).toBeNull();
+    expect(task.assignee_id).toBe(cos.id);
+    expect(task.created_by).toBe(cos.id);
+    expect(canManage && canUpdateStatus).toBe(true);
+    expect((await myTasks(db, cos)).some((t) => t.id === id)).toBe(true);
+    await db.tx((q) => updateTaskStatus(q, cos, id, 'done'));
+    expect((await myTasks(db, cos)).some((t) => t.id === id)).toBe(false);
+    await expectCode(db.tx((q) => createPersonalTask(q, mediaHead, { title: 'Чужая личная задача', description: '', priority: 'normal', dueDate: '' })), 'FORBIDDEN');
+    await expectCode(getTask(db, mediaHead, id), 'FORBIDDEN');
   });
 
   it('roles: nobody grants a role to themselves; CEO cannot create a Platform Administrator', async () => {
