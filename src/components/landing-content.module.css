@@ -199,3 +199,65 @@
 @keyframes spinSlow{to{transform:rotate(360deg)}}
 @keyframes floatY{from{transform:translateY(-4px)}to{transform:translateY(5px)}}
 @media(max-width:720px){.ctaStage{width:100%;min-width:0;padding:34px 4px 40px}.ctaRing{right:-180px}.ctaRingInner{right:-20px}.ctaCard{padding:16px 20px 16px 26px}}
+
+/* Dark theme */
+:global(html[data-theme="dark"]) .landing {--ink:#e7eee9;--forest:#5cbb91;--deep:#f1f6f2;--ivory:#0e1512;--line:#26352d;--muted:#a9bab0;color-scheme:dark}
+:global(html[data-theme="dark"]) .landing .header {background:rgba(14,21,18,.88)}
+:global(html[data-theme="dark"]) .landing .language {background:#1a2620;box-shadow:inset 0 1px 3px #00000099,inset 0 0 0 1px #2c3b32}
+:global(html[data-theme="dark"]) .landing .langThumb {background:#e7eee9;box-shadow:0 1px 1px #0006,0 5px 10px -3px #000a}
+:global(html[data-theme="dark"]) .landing .language button[aria-pressed=true] {color:#0e1512}
+:global(html[data-theme="dark"]) .landing .halo {background:#16281f;opacity:1}
+:global(html[data-theme="dark"]) .landing .dashboard {background:#16211c;border-color:#2a3a31;box-shadow:0 24px 50px -22px #000c}
+:global(html[data-theme="dark"]) .landing .mockCalendar, :global(html[data-theme="dark"]) .landing .chart, :global(html[data-theme="dark"]) .landing .mockPanel {background:#1a2620;border-color:#2b3b32}
+:global(html[data-theme="dark"]) .landing .calendarDays i {background:#5cbb91}
+:global(html[data-theme="dark"]) .landing .calendarDays .calendarActive {background:#2f7a5a;color:#e4f1e7}
+:global(html[data-theme="dark"]) .landing .calendarActive i {background:#fff}
+:global(html[data-theme="dark"]) .landing .meeting {background:#1f3329}
+:global(html[data-theme="dark"]) .landing .meetingMarker {background:#5cbb91}
+:global(html[data-theme="dark"]) .landing .taskStrip {background:#1c2e25}
+:global(html[data-theme="dark"]) .landing .checked {background:#24402f;color:#8fd6b2}
+:global(html[data-theme="dark"]) .landing .unchecked {border-color:#3a4a41}
+:global(html[data-theme="dark"]) .landing .avatars span, :global(html[data-theme="dark"]) .landing .avatarsLarge span {border-color:#16211c}
+:global(html[data-theme="dark"]) .landing .howSection {background:#111a15}
+:global(html[data-theme="dark"]) .landing .step:hover {background:#1b2a22}
+:global(html[data-theme="dark"]) .landing .step[aria-pressed=true] {background:#1a2620;border-color:#2f4437;box-shadow:0 8px 18px -10px #000c}
+:global(html[data-theme="dark"]) .landing .stepIcon {background:#1f3329;color:#8fd6b2}
+:global(html[data-theme="dark"]) .landing .step[aria-pressed=true] .stepIcon {background:#2f7a5a;color:#fff}
+:global(html[data-theme="dark"]) .landing .stepStage {background:#1b4130}
+:global(html[data-theme="dark"]) .landing .stepIllustration {background:#1a2620}
+:global(html[data-theme="dark"]) .landing .examOption {border-color:#2b3b32}
+:global(html[data-theme="dark"]) .landing .examButton {background:#2f7a5a;border-color:#2f7a5a;color:#fff}
+:global(html[data-theme="dark"]) .landing .joined {background:#24402f;color:#cfe9da}
+:global(html[data-theme="dark"]) .landing .stageArrows button {color:#fff}
+:global(html[data-theme="dark"]) .landing .carouselArrows button {background:#1a2620;border-color:#2b3b32;color:#8fd6b2}
+:global(html[data-theme="dark"]) .landing .stageArrows button:hover:not(:disabled), :global(html[data-theme="dark"]) .landing .carouselArrows button:hover:not(:disabled) {background:#a6d7b5;color:#0e1512}
+:global(html[data-theme="dark"]) .landing .taskRow, :global(html[data-theme="dark"]) .landing .notification {border-top-color:#26352d}
+:global(html[data-theme="dark"]) .landing .progressTrack {background:#26352d}
+:global(html[data-theme="dark"]) .landing .progressTrack span, :global(html[data-theme="dark"]) .landing .practiceAction, :global(html[data-theme="dark"]) .landing .rhythm i {background:#2f7a5a}
+:global(html[data-theme="dark"]) .landing .benefit {border-top-color:#2b3b32}
+:global(html[data-theme="dark"]) .landing .benefitArt {background:#1a2a22}
+:global(html[data-theme="dark"]) .landing .benefit:nth-child(2) .benefitArt {background:#222a1f}
+:global(html[data-theme="dark"]) .landing .benefit:nth-child(3) .benefitArt {background:#1e3128}
+:global(html[data-theme="dark"]) .landing .benefit:nth-child(4) .benefitArt {background:#1b2a21}
+:global(html[data-theme="dark"]) .landing .bookStack svg:nth-child(2), :global(html[data-theme="dark"]) .landing .communityVisual svg:nth-child(2) {background:#1a2620}
+:global(html[data-theme="dark"]) .landing .featuresSection {background:#111a15}
+:global(html[data-theme="dark"]) .landing .featureCard {background:#16211c;border-color:#2a3a31}
+:global(html[data-theme="dark"]) .landing .featureArt {background:#1d2e25}
+:global(html[data-theme="dark"]) .landing .featureCard:nth-child(2n) .featureArt {background:#252a20}
+:global(html[data-theme="dark"]) .landing .featureCard:nth-child(3n) .featureArt {background:#1a2b24}
+:global(html[data-theme="dark"]) .landing .dots button:after {background:#4a6355}
+:global(html[data-theme="dark"]) .landing .dots button[aria-current=true]:after {background:#5cbb91}
+:global(html[data-theme="dark"]) .landing .video {background:#2f7a5a}
+:global(html[data-theme="dark"]) .landing .answers span {border-color:#2b3b32;color:#8fd6b2}
+:global(html[data-theme="dark"]) .landing .answers .correct {background:#24402f;border-color:#3f7a5c}
+:global(html[data-theme="dark"]) .landing .bubble {background:#223329;color:#cfe9da}
+:global(html[data-theme="dark"]) .landing .bubbleRight {background:#2f7a5a;color:#fff}
+:global(html[data-theme="dark"]) .landing .avatarMini {background:#24402f;color:#cfe9da}
+:global(html[data-theme="dark"]) .landing .chartLine {stroke:#5cbb91}
+:global(html[data-theme="dark"]) .landing .chartSvg circle {fill:#5cbb91}
+:global(html[data-theme="dark"]) .landing .chartSvg > path:first-of-type {stroke:#2b3b32}
+:global(html[data-theme="dark"]) .landing .titleAccent {color:var(--deep);background:linear-gradient(transparent 70%,#2f7a5a 70% 91%,transparent 91%)}
+:global(html[data-theme="dark"]) .landing .joinBtn {border-color:#3f9c74}
+:global(html[data-theme="dark"]) .landing .signIn {border-color:#5cbb91}
+:global(html[data-theme="dark"]) .landing .signIn:hover, :global(html[data-theme="dark"]) .landing .signIn:focus-visible {border-color:#e7eee9}
+:global(html[data-theme="dark"]) .landing .faqList details {border-bottom-color:#26352d}

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Logo } from './brand';
+import { ThemeToggle } from './theme-toggle';
 import { ArrowDownRight, ArrowLeft, ArrowRight, BookOpen, CalendarDays, Check, ChevronDown, ClipboardList, Clock, FileText, Megaphone, MessagesSquare, Play, Target, Users } from 'lucide-react';
 import styles from './landing-content.module.css';
 
@@ -179,7 +180,7 @@ export function LandingContent({signedIn,inviteUrl,initialLanguage}:{signedIn:bo
     return ()=>observer.disconnect();
   },[]);
   return <div className={styles.landing} lang={lang==="kz"?"kk":lang}><a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-forest focus:px-4 focus:py-2 focus:text-white">{lang==="ru"?"К содержанию":lang==="kz"?"Мазмұнға өту":"Skip to content"}</a>
-    <header className={styles.header}><div className={styles.wrap+' '+styles.nav}><Link href="/" aria-label="QAUYM"><Logo size="sm"/></Link><nav className={styles.navLinks}>{d.nav.map((n,i)=><a key={n} href={'#'+['how','why','features','faq'][i]}>{n}</a>)}</nav><div className={styles.navActions}><div role="group" aria-label={t.language} className={styles.language} style={{'--i':LANGS.indexOf(lang)} as CSSProperties}><span className={styles.langThumb} aria-hidden="true"/>{LANGS.map(l=><button key={l} type="button" aria-pressed={lang===l} onClick={()=>changeLanguage(l)}>{l.toUpperCase()}</button>)}</div><Link className={'btn btn-primary btn-sm '+styles.signIn} href={login} onPointerEnter={paintFrom} onPointerLeave={paintFrom}><span>{signedIn?d.cabinet:d.login}</span></Link></div></div></header>
+    <header className={styles.header}><div className={styles.wrap+' '+styles.nav}><Link href="/" aria-label="QAUYM"><Logo size="sm"/></Link><nav className={styles.navLinks}>{d.nav.map((n,i)=><a key={n} href={'#'+['how','why','features','faq'][i]}>{n}</a>)}</nav><div className={styles.navActions}><ThemeToggle language={lang}/><div role="group" aria-label={t.language} className={styles.language} style={{'--i':LANGS.indexOf(lang)} as CSSProperties}><span className={styles.langThumb} aria-hidden="true"/>{LANGS.map(l=><button key={l} type="button" aria-pressed={lang===l} onClick={()=>changeLanguage(l)}>{l.toUpperCase()}</button>)}</div><Link className={'btn btn-primary btn-sm '+styles.signIn} href={login} onPointerEnter={paintFrom} onPointerLeave={paintFrom}><span>{signedIn?d.cabinet:d.login}</span></Link></div></div></header>
     <main id="main" ref={main}>
       <section className={styles.wrap+' '+styles.hero}>
         <div className={styles.heroCopy}><h1><span className={styles.titleLine}>{titleParts[0]}{titleParts.length>1?'.':''}</span>{titleParts.length>1?<span className={styles.titleAccent}>{titleParts.slice(1).join('. ')}</span>:null}</h1><p>{d.lead}</p><div className={styles.heroActions}><Link href={join} className={'btn btn-primary btn-lg '+styles.joinBtn}><span>{d.join}</span><ArrowRight size={19}/></Link><a href="#how" className="btn btn-secondary btn-lg">{d.how}</a></div></div>
