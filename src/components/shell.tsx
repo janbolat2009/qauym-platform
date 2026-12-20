@@ -609,7 +609,7 @@ export function AppShell({ groups, footer, mobile, user, unread, notifications, 
       <aside className="workspace-sidebar on-dark sticky top-0 hidden h-dvh flex-col lg:flex" aria-label={t('Боковая панель')}>
         <Link href="/app" aria-label={`QAUYM · ${t('Обзор')}`} className="flex items-center gap-2 overflow-hidden px-5 pb-4 pt-5">
           <Mark tone="light" className="size-8 shrink-0" />
-          <span className={clsx('side-fade font-display text-lg font-extrabold leading-none tracking-[0.08em] text-ivory', collapsed && 'side-fade-off')}>QAUYM</span>
+          <span className={clsx('side-fade font-display text-lg font-extrabold leading-none tracking-[0.08em] text-white', collapsed && 'side-fade-off')}>QAUYM</span>
         </Link>
         <WorkspaceSwitcher list={workspaces} pathname={pathname} language={language} compact={collapsed} />
         <NavContent groups={groups} pathname={pathname} compact={collapsed} />

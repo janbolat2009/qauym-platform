@@ -552,3 +552,8 @@ html[data-theme="dark"] body .mobile-sheet[open]::backdrop { background: rgb(0 0
 .logo-word-light { color: var(--color-ivory); }
 html[data-theme="dark"] body { --mark-ring: #f2f6f3; }
 html[data-theme="dark"] body .logo-word { color: #f2f6f3; }
+
+/* Text that sits on dark bands stays white in the dark theme (--color-ivory becomes the page colour there) */
+html[data-theme="dark"] .text-ivory, html[data-theme="dark"] .text-ivory\/75 { color: #f2f6f3; }
+html[data-theme="dark"] .text-ivory\/75 { color: rgb(242 246 243 / 0.75); }
+html[data-theme="dark"] .logo-word-light { color: #f2f6f3; }

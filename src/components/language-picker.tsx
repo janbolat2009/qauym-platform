@@ -26,7 +26,11 @@ export function LanguagePicker({ language }: { language: Language }) {
       try {
         await changeLanguageAction(data);
       } catch {
-        setFailed(true);
+        // An open tab from before a deploy can hold stale server-action ids. The language is still
+        // stored as a cookie, so save it here and reload: the page then renders in the new language.
+        document.cookie = `kaum_language=${value}; path=/; max-age=31536000; SameSite=Lax`;
+        if (document.cookie.includes(`kaum_language=${value}`)) window.location.reload();
+        else setFailed(true);
       }
     });
   }
