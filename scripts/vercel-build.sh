@@ -3,8 +3,9 @@ set -euo pipefail
 
 case "${VERCEL_ENV:-}:${VERCEL_GIT_COMMIT_REF:-}" in
   production:main)
+    printf 'Production commit %s\n' "${VERCEL_GIT_COMMIT_SHA:-unknown}"
     npm run build
-    npm run db:prepare
+    exec npm run db:prepare
     ;;
   production:*|preview:main|development:main)
     echo 'The main Git branch must be the Vercel Production branch.' >&2
