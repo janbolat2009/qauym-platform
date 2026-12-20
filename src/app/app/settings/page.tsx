@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import { pageCtx } from '@/server/page';
-import { settingsAction, logoutAction, changeLanguageAction,unlinkAccountAction } from '@/app/actions/auth';
-import { googleConfigured,discordConfigured,env } from '@/server/env';
+import { settingsAction, logoutAction, changeLanguageAction } from '@/app/actions/auth';
+import { env } from '@/server/env';
+import { getAuthUser } from '@/server/auth/session';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { AvatarUpload } from '@/components/avatar-upload';
-import { EXAMS, PLATFORM_ROLE_LABELS, platformRole } from '@/server/authz';
+import { EXAMS, roleLabels } from '@/server/authz';
 import { ActionForm, SubmitButton } from '@/components/forms';
 import { Avatar, Badge, Card, Checkbox, PageHeader } from '@/components/ui';
 import { telegramEnabled } from '@/server/integrations/telegram/config';
@@ -18,8 +19,11 @@ export const dynamic = 'force-dynamic';
 
 export default async function SettingsPage() {
   const { actor, db } = await pageCtx();
-  const [p] = await db.query(`select display_name, avatar_url, exam_tracks, goal, notify_inapp, notify_reminders, discord_id,google_sub,email,notify_meetings,notify_deadlines,notify_assignments,notify_announcements,notify_daily from profiles where id=$1`, [actor.id]);
+  const [p] = await db.query(`select display_name, avatar_url, exam_tracks, goal, headline, bio, profile_public, notify_inapp, notify_reminders, email,notify_meetings,notify_deadlines,notify_assignments,notify_announcements,notify_daily from profiles where id=$1`, [actor.id]);
   const lang=(await cookies()).get('kaum_language')?.value??'ru';
+  const user = await getAuthUser();
+  const PROVIDERS: Record<string, string> = { discord: 'Discord', google: 'Google', email: 'Почта' };
+  const identities = (user?.identities ?? []).map((i) => ({ id: i.identity_id ?? i.id, provider: PROVIDERS[i.provider] ?? i.provider, since: i.created_at }));
   const telegram = !actor.isDemo && telegramEnabled() ? await telegramLinkState(db, actor) : null;
   return (
     <div className="mx-auto max-w-3xl">
@@ -29,8 +33,7 @@ export default async function SettingsPage() {
         <div className="min-w-0">
           <p className="font-semibold">{p.display_name}</p>
           {p.email?<p className="text-sm text-muted">{p.email}</p>:null}
-          <p className="text-sm text-muted">{actor.isDemo ? 'Демонстрационный профиль' : p.discord_id ? 'Вход через Discord' : 'Профиль'}</p>
-          <div className="mt-1.5"><Badge tone="dark">{PLATFORM_ROLE_LABELS[platformRole(actor)]}</Badge></div>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">{roleLabels(actor).map((r) => <Badge key={r} tone="neutral">{r}</Badge>)}</div>
         </div>
       </Card>
       <Card className="mb-5"><AvatarUpload/></Card>
@@ -41,11 +44,17 @@ export default async function SettingsPage() {
         </form>
       </Card>
       <Card className="mb-5">
-        <h2 className="text-lg">Подключённые аккаунты</h2>
-        {actor.isDemo?<p className="text-muted">Привязка доступна в настоящем профиле.</p>:<>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3"><span className="flex items-center gap-2"><strong>Google</strong><Badge tone={p.google_sub?'success':'neutral'}>{p.google_sub?'Подключён':'Не подключён'}</Badge></span>{p.google_sub&&p.discord_id?<ActionForm action={unlinkAccountAction.bind(null,'google')}><SubmitButton className="btn btn-secondary">Отвязать</SubmitButton></ActionForm>:!p.google_sub&&googleConfigured()?<Link className="btn btn-secondary" href="/api/auth/google/start?link=1">Подключить</Link>:null}</div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3"><span className="flex items-center gap-2"><strong>Discord</strong><Badge tone={p.discord_id?'success':'neutral'}>{p.discord_id?'Подключён':'Не подключён'}</Badge></span>{p.discord_id&&p.google_sub?<ActionForm action={unlinkAccountAction.bind(null,'discord')}><SubmitButton className="btn btn-secondary">Отвязать</SubmitButton></ActionForm>:!p.discord_id&&discordConfigured()?<Link className="btn btn-secondary" href="/api/auth/discord/start?link=1">Подключить</Link>:null}</div>
-        </>}
+        <h2 className="text-lg">Способы входа</h2>
+        <p className="mt-1 text-sm text-muted">Аккаунты, через которые вы входите. Роли не зависят от способа входа — их назначает руководство.</p>
+        {identities.length ? (
+          <ul className="mt-3 grid gap-2">
+            {identities.map((i) => (
+              <li key={i.id} className="flex items-center justify-between gap-3 rounded-xl border border-line px-4 py-3">
+                <strong>{i.provider}</strong><Badge tone="success">Подключён</Badge>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="mt-3 text-sm text-muted">Локальный профиль разработки — внешних аккаунтов нет.</p>}
       </Card>
       {telegram && <Card className="mb-5">
         <h2 className="text-lg">Telegram</h2>
@@ -70,6 +79,15 @@ export default async function SettingsPage() {
             <label className="label" htmlFor="st-name">Имя</label>
             <input id="st-name" name="displayName" className="input" defaultValue={p.display_name} required minLength={2} maxLength={80} />
           </div>
+          <div className="field">
+            <label className="label" htmlFor="st-headline">Подпись в профиле</label>
+            <input id="st-headline" name="headline" className="input" maxLength={120} defaultValue={p.headline ?? ''} placeholder="Например: ментор по SAT Math" />
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="st-bio">О себе</label>
+            <textarea id="st-bio" name="bio" className="input !min-h-24" maxLength={1000} defaultValue={p.bio ?? ''} />
+          </div>
+          <Checkbox name="profilePublic" label="Показывать мой профиль участникам QAUYM" defaultChecked={p.profile_public} />
           <fieldset>
             <legend className="label mb-2">Направления подготовки</legend>
             <div className="grid grid-cols-2 gap-2">

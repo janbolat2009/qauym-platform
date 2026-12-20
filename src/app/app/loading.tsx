@@ -1,8 +1,12 @@
 export default function Loading() {
   return (
-    <div role="status" className="flex min-h-28 items-center gap-3 text-sm text-muted">
-      <span aria-hidden className="size-5 rounded-full border-2 border-mist border-t-forest motion-safe:animate-spin" />
-      <span className="sr-only">Loading</span>
+    <div role="status" aria-label="Загрузка" className="grid gap-4">
+      <div className="skeleton h-9 w-64" />
+      <div className="skeleton h-4 w-96 max-w-full" />
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div className="skeleton h-28" /><div className="skeleton h-28" /><div className="skeleton h-28" />
+      </div>
+      <div className="skeleton h-64" />
     </div>
   );
 }

@@ -18,10 +18,11 @@ export function OpsTabs({ limited = false }: { limited?: boolean }) {
 
 const ORG = [
   ['overview', 'Обзор', '/app/org'],
-  ['tasks', 'Задачи', '/app/org/tasks'],
-  ['announcements', 'Объявления', '/app/org/announcements'],
-  ['events', 'События', '/app/org/events'],
-  ['roles', 'Роли', '/app/org/roles'],
+  ['tasks', 'Задачи между отделами', '/app/org/tasks'],
+  ['people', 'Люди и роли', '/app/org/people'],
+  ['invitations', 'Приглашения', '/app/org/invitations'],
+  ['announcements', 'Публикации', '/app/org/announcements'],
+  ['events', 'Общие мероприятия', '/app/org/events'],
 ] as const;
 
 export function OrgTabs({ show }: { show: Record<string, boolean> }) {

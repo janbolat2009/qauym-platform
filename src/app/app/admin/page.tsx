@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import { CheckCircle2, CircleSlash } from 'lucide-react';
 import { staffCtx } from '@/server/page';
 import { can } from '@/server/authz';
-import { discordConfigured, env } from '@/server/env';
+import { env, membershipCheckConfigured, supabaseConfigured } from '@/server/env';
+import { authSettings } from '@/server/supabase/server';
 import { LinkTabs } from '@/components/client';
 import { Badge, Card, PageHeader } from '@/components/ui';
 import { Notice } from '@/components/staff-ui';
@@ -69,16 +70,20 @@ export default async function AdminPage({ searchParams }: PageProps<'/app/admin'
         const jobs = await db.query(`select status, count(*)::int as n from scheduled_jobs group by status order by status`);
         const failed = await db.query(`select kind, last_error, attempts, run_at from scheduled_jobs where status='failed' order by run_at desc limit 10`);
         const [{ last }] = await db.query(`select max(completed_at) as last from scheduled_jobs where status='done'`);
+        const methods = await authSettings();
         return (
           <div className="grid gap-5 lg:grid-cols-2">
             <Card as="section" aria-labelledby="integr">
               <h2 id="integr" className="text-lg">Интеграции</h2>
               <p className="mt-1 text-sm text-muted">Показано только, задана ли настройка. Значения секретов никогда не выводятся.</p>
               <ul className="mt-2 divide-y divide-line">
-                <Row ok={env.demoMode} label="Демонстрационный режим" detail={env.demoMode ? 'Включён: синтетические данные, вход без Discord, роли демо.' : 'Выключен.'} />
-                <Row ok={discordConfigured()} label="Discord OAuth" detail={discordConfigured() ? 'Client ID, secret, сервер и SESSION_SECRET заданы. Проверка участия на сервере выполняется при входе.' : 'Не настроен — вход через Discord недоступен.'} />
-                <Row ok={Boolean(env.discord.botToken)} label="Discord-бот (проверка участия)" detail={env.discord.botToken ? 'Токен бота задан.' : 'Не задан — участие проверяется токеном пользователя (скоуп guilds.members.read).'} />
-                <Row ok={Boolean(env.databaseUrl)} label="База данных Postgres" detail={env.databaseUrl ? 'Подключена внешняя Postgres (DATABASE_URL).' : 'Встроенная PGlite — подходит для демо, данные не сохраняются между перезапусками.'} />
+                <Row ok={supabaseConfigured()} label="Supabase Auth" detail={supabaseConfigured() ? 'URL проекта и publishable key заданы.' : 'Не задан NEXT_PUBLIC_SUPABASE_URL или NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY — вход невозможен.'} />
+                <Row ok={methods.discord} label="Вход через Discord" detail={methods.discord ? 'Провайдер включён в Supabase.' : 'Провайдер Discord выключен в Supabase Auth.'} />
+                <Row ok={methods.google} label="Вход через Google" detail={methods.google ? 'Провайдер включён в Supabase.' : 'Выключен.'} />
+                <Row ok={methods.email} label="Вход по почте" detail={methods.email ? 'Одноразовые ссылки включены (AUTH_EMAIL_ENABLED).' : 'Выключен — нужен SMTP-отправитель в Supabase и AUTH_EMAIL_ENABLED=true.'} />
+                <Row ok={membershipCheckConfigured()} label="Проверка участия в Discord-сервере" detail={!env.discord.guildId ? 'DISCORD_GUILD_ID не задан — участие не проверяется.' : env.discord.botToken ? `Через бота. Обязательна для входа: ${env.discord.requireMembership ? 'да' : 'нет'}.` : `Через токен пользователя (guilds.members.read). Обязательна для входа: ${env.discord.requireMembership ? 'да' : 'нет'}.`} />
+                <Row ok={Boolean(env.search.braveKey)} label="Внешний поиск" detail={env.search.braveKey ? 'BRAVE_SEARCH_API_KEY задан.' : 'Не подключён — веб-поиск показывает честное состояние недоступности.'} />
+                <Row ok={Boolean(env.databaseUrl)} label="База данных Postgres" detail={env.databaseUrl ? 'Подключена Supabase Postgres (DATABASE_URL).' : 'Встроенная PGlite — только для локальной разработки.'} />
                 <Row ok={env.cronSecret.length >= 16} label="Cron" detail={env.cronSecret.length >= 16 ? 'CRON_SECRET задан, /api/cron/jobs защищён.' : 'CRON_SECRET не задан — плановый запуск отключён, работают только запуски после запросов.'} />
                 <Row ok={Boolean(env.inviteUrl)} label="Приглашение в Discord" detail={env.inviteUrl ? 'Ссылка задана.' : 'Ссылка не задана — на странице «Вступить» будет подсказка обратиться к организаторам.'} />
               </ul>

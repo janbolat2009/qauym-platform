@@ -1,35 +1,37 @@
 import 'server-only';
 
 const list = (v: string | undefined) =>
-  (v ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  (v ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 
+/** Server configuration. Secrets never get a NEXT_PUBLIC_ prefix and never reach the browser. */
 export const env = {
-  /** Explicit server switch. Demo uses synthetic data only and never real roles. */
-  demoMode: process.env.DEMO_MODE === 'true',
   databaseUrl: process.env.DATABASE_URL || undefined,
-  /** Local embedded Postgres (PGlite). "memory" = in-memory. Used only without DATABASE_URL. */
+  /** Local embedded Postgres (PGlite) for development without DATABASE_URL. "memory" = in-memory. */
   pgliteDir: process.env.PGLITE_DATA_DIR || undefined,
-  appUrl: (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, ''),
+  appUrl: (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/$/, ''),
   sessionSecret: process.env.SESSION_SECRET || '',
   cronSecret: process.env.CRON_SECRET || '',
+  supabase: {
+    url: (process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/$/, ''),
+    /** Publishable (anon) key: safe for the browser, every request is still checked by RLS / Auth. */
+    publishableKey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '',
+  },
   discord: {
-    clientId: process.env.DISCORD_CLIENT_ID || '',
-    clientSecret: process.env.DISCORD_CLIENT_SECRET || '',
     guildId: process.env.DISCORD_GUILD_ID || '',
+    /** Optional bot token: lets the server re-check server membership without the user's token. */
     botToken: process.env.DISCORD_BOT_TOKEN || '',
+    /** "true": only members of the QAUYM Discord server may enter the platform. */
+    requireMembership: process.env.REQUIRE_DISCORD_MEMBERSHIP === 'true',
   },
   inviteUrl: process.env.NEXT_PUBLIC_DISCORD_INVITE_URL || '',
-  google: {clientId:process.env.GOOGLE_CLIENT_ID||'',clientSecret:process.env.GOOGLE_CLIENT_SECRET||''},
-  bootstrapCeoDiscordIds: list(process.env.BOOTSTRAP_CEO_DISCORD_IDS),
-  /** Membership cache. After this the server re-checks Discord on the next request. */
-  membershipTtlMs: 10 * 60_000,
-  /** If Discord is unreachable during a re-check, access continues this long after the last confirmation. */
-  membershipGraceMs: 60 * 60_000,
+  /** Verified e-mail addresses that become Platform Administrators on first sign-in. */
+  bootstrapAdminEmails: list(process.env.BOOTSTRAP_ADMIN_EMAILS),
+  search: {
+    braveKey: process.env.BRAVE_SEARCH_API_KEY || '',
+  },
+  /** Kept false: the fictional demo mode was removed from the platform. */
+  demoMode: false as const,
 };
 
-export const googleConfigured=()=>Boolean(env.google.clientId&&env.google.clientSecret&&env.sessionSecret.length>=32);
-
-export function discordConfigured(): boolean {
-  const d = env.discord;
-  return Boolean(d.clientId && d.clientSecret && d.guildId && env.sessionSecret.length >= 32);
-}
+export const supabaseConfigured = () => Boolean(env.supabase.url && env.supabase.publishableKey);
+export const membershipCheckConfigured = () => Boolean(env.discord.guildId);

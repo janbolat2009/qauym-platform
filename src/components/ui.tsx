@@ -1,22 +1,22 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, Clock, Info, Lock, XCircle, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronLeft, Clock, Info, Lock, XCircle, type LucideIcon } from 'lucide-react';
 
 export function PageHeader({ title, description, actions, eyebrow, back }: {
   title: ReactNode; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode; back?: { href: string; label: string };
 }) {
   return (
-    <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <header className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         {back ? (
-          <Link href={back.href} className="mb-2 inline-flex items-center gap-1 text-sm font-semibold text-forest hover:underline">
-            ← {back.label}
+          <Link href={back.href} className="mb-3 inline-flex min-h-8 items-center gap-1.5 text-sm font-semibold text-subtle hover:text-ink">
+            <ChevronLeft className="size-4" aria-hidden /> {back.label}
           </Link>
         ) : null}
-        {eyebrow ? <div className="mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-calm">{eyebrow}</div> : null}
-        <h1 className="text-[1.85rem] leading-tight tracking-tight text-ink sm:text-[2.2rem]">{title}</h1>
-        {description ? <p className="mt-1.5 max-w-2xl text-[0.95rem] text-muted">{description}</p> : null}
+        {eyebrow ? <div className="mb-1 text-sm font-semibold text-calm">{eyebrow}</div> : null}
+        <h1 className="text-[1.75rem] leading-[1.15] text-ink sm:text-h1">{title}</h1>
+        {description ? <p className="mt-2 max-w-2xl text-[0.95rem] text-muted">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </header>
@@ -28,7 +28,7 @@ export function Section({ title, action, children, className, id }: { title?: Re
     <section className={clsx('mb-8', className)} id={id} aria-labelledby={id && title ? `${id}-title` : undefined}>
       {title || action ? (
         <div className="mb-3 flex items-center justify-between gap-3">
-          {title ? <h2 id={id ? `${id}-title` : undefined} className="text-lg text-ink">{title}</h2> : <span />}
+          {title ? <h2 id={id ? `${id}-title` : undefined} className="text-h3 text-ink">{title}</h2> : <span />}
           {action}
         </div>
       ) : null}
@@ -43,11 +43,13 @@ export function Card({ children, className, as: Tag = 'div', ...rest }: { childr
 
 export function EmptyState({ icon: Icon = Info, title, text, action, className }: { icon?: LucideIcon; title: string; text?: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <div className={clsx('flex flex-col items-center rounded-[var(--radius-card)] border border-dashed border-line-strong bg-surface/60 px-6 py-10 text-center', className)}>
-      <span className="mb-3 grid size-11 place-items-center rounded-full bg-mist-soft text-forest"><Icon className="size-5" aria-hidden /></span>
-      <p className="font-semibold text-ink">{title}</p>
-      {text ? <p className="mt-1 max-w-md text-sm text-muted">{text}</p> : null}
-      {action ? <div className="mt-4">{action}</div> : null}
+    <div className={clsx('flex flex-col items-start gap-1 rounded-[var(--radius-card)] border border-dashed border-line-strong px-5 py-7 sm:flex-row sm:items-center sm:gap-4', className)}>
+      <span className="mb-2 grid size-10 shrink-0 place-items-center rounded-full bg-mist-soft text-forest sm:mb-0"><Icon className="size-5" aria-hidden /></span>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold text-ink">{title}</p>
+        {text ? <p className="mt-0.5 max-w-xl text-sm text-muted">{text}</p> : null}
+      </div>
+      {action ? <div className="mt-3 shrink-0 sm:mt-0">{action}</div> : null}
     </div>
   );
 }
@@ -85,27 +87,32 @@ export function AttendanceBadge({ status }: { status: string }) {
   return <Badge tone={s.tone} icon={s.icon}>{s.label}</Badge>;
 }
 
-export function DemoNote({ children = 'Пример — демонстрационные данные' }: { children?: ReactNode }) {
-  return <Badge tone="warning" icon={Info}>{children}</Badge>;
-}
-
-export function Stat({ label, value, hint, className, icon: Icon }: { label: string; value: ReactNode; hint?: ReactNode; className?: string; icon?: LucideIcon }) {
+export function Stat({ label, value, hint, className, icon: Icon, tone }: { label: string; value: ReactNode; hint?: ReactNode; className?: string; icon?: LucideIcon; tone?: 'alert' }) {
   return (
     <div className={clsx('min-w-0', className)}>
-      <div className="flex items-center justify-between gap-2 text-sm font-medium text-subtle">{label}{Icon ? <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-mist-soft text-forest"><Icon className="size-4" aria-hidden /></span> : null}</div>
-      <div className="tabular mt-2 font-display text-3xl font-extrabold text-ink">{value}</div>
-      {hint ? <div className="mt-0.5 text-xs text-muted">{hint}</div> : null}
+      <div className="flex items-center gap-2 text-sm font-medium text-subtle">{Icon ? <Icon className="size-4 shrink-0" aria-hidden /> : null}{label}</div>
+      <div className={clsx('tabular mt-1.5 font-display text-[2rem] font-semibold leading-none tracking-tight', tone === 'alert' ? 'text-danger' : 'text-ink')}>{value}</div>
+      {hint ? <div className="mt-1.5 text-xs text-muted">{hint}</div> : null}
     </div>
   );
+}
+
+/** Task / project status: a coloured dot and words, never a pill. */
+const STATUS_CLASS: Record<string, string> = {
+  todo: 'status-todo', planned: 'status-todo', in_progress: 'status-progress', active: 'status-progress',
+  review: 'status-review', on_hold: 'status-review', blocked: 'status-blocked', cancelled: 'status-todo', done: 'status-done',
+};
+export function Status({ value, label }: { value: string; label: string }) {
+  return <span className={clsx('status', STATUS_CLASS[value] ?? 'status-todo')}>{label}</span>;
 }
 
 export function Avatar({ name, url, size = 36, className }: { name: string; url?: string | null; size?: number; className?: string }) {
   const initials = name.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
   return url ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={url} alt="" width={size} height={size} className={clsx('shrink-0 rounded-full object-cover', className)} style={{ width: size, height: size }} />
+    <img src={url} alt="" width={size} height={size} loading="lazy" decoding="async" className={clsx('shrink-0 rounded-full object-cover', className)} style={{ width: size, height: size }} />
   ) : (
-    <span aria-hidden className={clsx('grid shrink-0 place-items-center rounded-full bg-mist font-semibold text-forest', className)} style={{ width: size, height: size, fontSize: size * 0.38 }}>
+    <span aria-hidden className={clsx('grid shrink-0 place-items-center rounded-full bg-mist font-display font-semibold text-forest', className)} style={{ width: size, height: size, fontSize: size * 0.38 }}>
       {initials || '•'}
     </span>
   );
@@ -174,7 +181,7 @@ export function KeyValue({ items }: { items: [string, ReactNode][] }) {
     <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
       {items.map(([k, v]) => (
         <div key={k} className="min-w-0">
-          <dt className="text-xs font-semibold uppercase tracking-[0.06em] text-subtle">{k}</dt>
+          <dt className="text-xs font-semibold text-subtle">{k}</dt>
           <dd className="mt-0.5 text-sm text-ink">{v}</dd>
         </div>
       ))}

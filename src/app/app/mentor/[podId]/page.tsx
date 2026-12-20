@@ -11,8 +11,9 @@ import { podPoints } from '@/server/domain/pod-points';
 import { randomUUID } from 'node:crypto';
 import { canManagePod } from '@/server/authz';
 import {
-  closeAssignmentAction, createMeetingAction, issueAssignmentAction, lessonAction, awardPodPointsAction, reportAction, savePlanAction,announcementAction,
+  closeAssignmentAction, createMeetingAction, issueAssignmentAction, lessonAction, awardPodPointsAction, reportAction, savePlanAction,
 } from '@/app/actions/staff';
+import { announcementAction } from '@/app/actions/org';
 import { ActionForm, ConfirmSubmit, SubmitButton } from '@/components/forms';
 import { LinkTabs } from '@/components/client';
 import { Avatar, Badge, Card, EmptyState, ExamBadge, PageHeader, TextArea, TextField } from '@/components/ui';

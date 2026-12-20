@@ -9,10 +9,6 @@ import { createCycle, submitReport } from '@/server/domain/reports';
 import { awardPodPoints } from '@/server/domain/pod-points';
 import { addMember, archivePod, assignMentor, createPod, endMentor, removeMember, transferMember } from '@/server/domain/pods';
 import { archiveFeedback } from '@/server/domain/support';
-import {
-  assignOrgRole, commentTask, createTask, publishAnnouncement, removeDepartmentMember, revokeOrgRole, setDepartmentMember, updateTaskStatus,
-} from '@/server/domain/org';
-import type { DeptSlug, OrgRole } from '@/server/authz';
 
 type Prev = ActionResult;
 
@@ -145,41 +141,3 @@ export async function archiveFeedbackAction(id: string, _p: Prev, _fd: FormData)
 }
 
 
-// ───────────── Organisation ─────────────
-export async function createTaskAction(_p: Prev, fd: FormData) {
-  return act(({ q, actor }) => createTask(q, actor, {
-    departmentSlug: str(fd, 'departmentSlug'), title: str(fd, 'title'), description: str(fd, 'description'), assigneeId: str(fd, 'assigneeId'), dueDate: str(fd, 'dueDate'),
-  }), { redirectTo: (id) => `/app/org/tasks/${id}`, revalidate: '/app/org' });
-}
-
-export async function taskStatusAction(id: string, _p: Prev, fd: FormData) {
-  return act(({ q, actor }) => updateTaskStatus(q, actor, id, str(fd, 'status')), { success: 'Статус обновлён', revalidate: '/app/org' });
-}
-
-export async function taskCommentAction(id: string, _p: Prev, fd: FormData) {
-  return act(({ q, actor }) => commentTask(q, actor, id, str(fd, 'body')), { success: 'Комментарий добавлен', revalidate: `/app/org/tasks/${id}` });
-}
-
-export async function announcementAction(_p: Prev, fd: FormData) {
-  return act(({ q, actor }) => publishAnnouncement(q, actor, {
-    title: str(fd, 'title'), body: str(fd, 'body'), audience: (str(fd, 'audience') || 'all') as 'all', exam: opt(fd, 'exam') as 'SAT' | undefined, podId: str(fd, 'podId'),
-  }), { success: 'Объявление опубликовано', revalidate: '/app' });
-}
-
-export async function assignRoleAction(_p: Prev, fd: FormData) {
-  return act(({ q, actor }) => assignOrgRole(q, actor, str(fd, 'userId'), str(fd, 'role') as OrgRole, str(fd, 'note')), { success: 'Роль назначена', revalidate: '/app/org/roles' });
-}
-
-export async function revokeRoleAction(id: string, _p: Prev, _fd: FormData) {
-  return act(({ q, actor }) => revokeOrgRole(q, actor, id), { success: 'Роль снята', revalidate: '/app/org/roles' });
-}
-
-export async function deptMemberAction(slug: string, _p: Prev, fd: FormData) {
-  return act(({ q, actor }) => setDepartmentMember(q, actor, slug as DeptSlug, str(fd, 'userId'), (str(fd, 'role') || 'staff') as 'staff', str(fd, 'title')), {
-    success: 'Состав отдела обновлён', revalidate: `/app/org/departments/${slug}`,
-  });
-}
-
-export async function removeDeptMemberAction(slug: string, membershipId: string, _p: Prev, _fd: FormData) {
-  return act(({ q, actor }) => removeDepartmentMember(q, actor, membershipId), { success: 'Сотрудник выведен из отдела', revalidate: `/app/org/departments/${slug}` });
-}

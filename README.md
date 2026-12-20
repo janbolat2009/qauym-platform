@@ -1,21 +1,19 @@
 # QAUYM — платформа учебного сообщества
 
-Study Pods для подготовки к SAT, IELTS, AP и NUET: поды с менторами, недельные планы и задания, уроки, вопрос дня, практика, дуэли и рейтинги, сообщество, поддержка и рабочие места команды (менторы, Operations, отделы, CEO / Chief of Staff, поддержка, тех. админ).
+Study Pods для подготовки к SAT, IELTS, AP и NUET: поды с менторами, недельные планы и задания, уроки, вопрос дня, практика, дуэли и рейтинги, сообщество, поддержка и шесть департаментов с рабочими областями (Operations and Programs, Mass Media, Partnerships, HR, Events, Tech and Staff), программы и заявки, приглашения и роли (CEO, Chief of Staff, Curator, Head, Mentor).
 
 Стек: Next.js 16 (App Router) · React 19 · Tailwind 4 · Postgres (postgres.js) / PGlite для разработки · zod · exceljs · Vitest.
 
-## Быстрый старт (демо, без внешних сервисов)
+## Быстрый старт (локально, без внешних сервисов)
 
 ```bash
 npm install
-cp .env.example .env.local     # оставьте DATABASE_URL пустым
-# в .env.local: DEMO_MODE=true, SESSION_SECRET=<32+ случайных символа>
+cp .env.example .env.local   # DATABASE_URL пустой, QAUYM_DEV_LOGIN=true
+npm run db:seed              # тестовая фикстура в локальную PGlite (./.pglite)
 npm run dev
 ```
 
-Откройте http://localhost:3000/login и выберите демо-персону (ученик, ментор, Operations, CEO и т. д.). Без `DATABASE_URL` используется PGlite в памяти: миграции и демо-данные применяются автоматически, после перезапуска данные сбрасываются.
-
-Демо-режим включается **только** серверной переменной `DEMO_MODE=true`, всегда подписан «Демонстрация», использует вымышленных людей (`is_demo`) и не даёт реальных ролей.
+На http://localhost:3000/login появятся тестовые профили (CEO, Chief of Staff, Head департамента, ментор, участник и др.). Это вымышленные люди из `tests/fixtures/seed.ts`. Блок входа существует только при `NODE_ENV=development`, `QAUYM_DEV_LOGIN=true`, пустом `DATABASE_URL` и вне Vercel. `db:seed` отказывается работать, если задан `DATABASE_URL`: вымышленные данные не попадают на сервер.
 
 ## Команды
 
@@ -25,23 +23,21 @@ npm run dev
 | `npm run build` / `npm start` | production-сборка и запуск |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | `next typegen` + `tsc --noEmit` |
-| `npm test` | Vitest: правила игры, время Казахстана, авторизация и RLS, импорт Excel, отчёты |
-| `npm run db:migrate -- --yes` | применить `db/migrations/*.sql` к `DATABASE_URL` (печатает хост; без `--yes` ничего не делает) |
-| `npm run db:seed` | загрузить демо-данные; отказывается работать без `DEMO_MODE=true` |
-
-Скрипты БД читают переменные из окружения процесса (экспортируйте их в shell перед запуском).
+| `npm test` | Vitest: роли, департаменты, RLS, приглашения, программы, поиск, игровые правила |
+| `npm run db:migrate -- --yes` | применить `db/migrations/*.sql` к `DATABASE_URL` |
+| `npm run db:seed` | тестовая фикстура в локальную PGlite |
 
 ## Production
 
-1. Создайте **новую отдельную** базу Postgres для QAUYM (не переиспользуйте существующую). Миграции только создают объекты, ничего не удаляют.
-2. `npm run db:migrate -- --yes` с заданным `DATABASE_URL`. С `DATABASE_URL` приложение само миграции **не** применяет. Миграции запускайте той же ролью, под которой будет работать приложение (она станет владельцем схемы `qauym`). Для Supabase: отдельная роль с `LOGIN CREATEROLE` и `CREATE` на базу, подключение через пулер сессий `…pooler.supabase.com:5432` с `?sslmode=require`.
-3. Discord: создайте приложение, redirect URI `https://<домен>/api/auth/discord/callback`. Scopes: `identify email guilds.members.read` (или `identify email`, если задан `DISCORD_BOT_TOKEN`). Заполните `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_GUILD_ID`. При входе через Discord проверяется членство в сервере. Google — независимый способ входа.
-   Google OAuth: задайте `GOOGLE_CLIENT_ID` и `GOOGLE_CLIENT_SECRET`, добавьте redirect URI `https://<домен>/api/auth/google/callback` в Google Cloud. Для существующего профиля используйте привязку из настроек. Совпадающий подтверждённый email не объединяет аккаунты автоматически. У старых Discord-профилей без email требуется явная привязка.
-4. Первых доверенных Admin задайте явно через `BOOTSTRAP_CEO_DISCORD_IDS`. Техническим сотрудникам Admin или Support Agent выдаётся вручную. Первый зарегистрированный пользователь не становится администратором автоматически.
-5. `SESSION_SECRET` (32+ символов), `CRON_SECRET` (16+), `APP_URL`, `DEMO_MODE=false`.
-6. Деплой на Vercel. `vercel.json` запускает `/api/cron/jobs` раз в сутки (лимит тарифа Hobby); кроме того, фоновые задачи выполняются после ответов страниц (не чаще раза в минуту на инстанс).
+1. Supabase-проект, схема `qauym`, роль `qauym_app` (владелец схемы). `DATABASE_URL` — session pooler `:5432`. Миграции ничего не удаляют; применённые записаны в `qauym_meta.applied_migrations`.
+2. Supabase Auth: включить провайдер Discord (Client ID/Secret из Discord Developer Portal). Site URL = `APP_URL`, Redirect URL = `https://<домен>/auth/callback`.
+3. Переменные окружения (см. `.env.example`): `DATABASE_URL`, `APP_URL`, `SESSION_SECRET`, `CRON_SECRET`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Опционально: `DISCORD_GUILD_ID` + `DISCORD_BOT_TOKEN` + `REQUIRE_DISCORD_MEMBERSHIP`, `BRAVE_SEARCH_API_KEY`, `BOOTSTRAP_ADMIN_EMAILS`.
+4. Первый Platform Administrator появляется только по подтверждённому email из `BOOTSTRAP_ADMIN_EMAILS`. Остальные роли назначают CEO и Admin через «Люди и роли» и «Приглашения»; приглашение действует только для подтверждённого email. Участник не может выбрать роль сам.
+5. Членство в Discord проверяет сервер (бот или токен пользователя); сам факт входа через Discord членством не считается.
+6. Storage: бакет `avatars` (публичный, JPEG до 2 МБ, запись только в свою папку `auth.uid()/`) создаётся скриптом `db/storage.sql`.
+7. Деплой на Vercel из `main`. `vercel.json` запускает `/api/cron/jobs` раз в сутки.
 
-Все секреты — только на сервере, ни один не имеет префикса `NEXT_PUBLIC_`.
+Service-role ключ Supabase не используется нигде. Секреты только на сервере.
 
 ## Документы
 

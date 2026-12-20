@@ -28,12 +28,12 @@ export function LinkTabs({ tabs, param, className, layoutId = 'tab-indicator' }:
           return (
             <li key={t.value} className="relative">
               <Link href={t.href} aria-current={on ? 'page' : undefined} scroll={false}
-                className={clsx('inline-flex min-h-11 items-center px-3 text-sm font-semibold transition-colors duration-150', on ? 'text-forest' : 'text-subtle hover:text-ink')}>
+                className={clsx('inline-flex min-h-11 items-center px-3 text-sm font-semibold transition-colors duration-150', on ? 'text-ink' : 'text-subtle hover:text-ink')}>
                 {t.label}
               </Link>
               {on ? (
-                <motion.span layoutId={layoutId} className="absolute inset-x-2 -bottom-px h-[3px] rounded-full bg-forest"
-                  transition={reduce ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 42 }} />
+                <motion.span layoutId={layoutId} className="absolute inset-x-2 -bottom-px h-[2px] rounded-full bg-ink"
+                  transition={reduce ? { duration: 0 } : { duration: 0.22, ease: [0.2, 0, 0, 1] }} />
               ) : null}
             </li>
           );
@@ -76,7 +76,6 @@ export function Dialog({ trigger, title, children, triggerClassName = 'btn btn-p
           </div>
         ) : null}
       </dialog>
-      <style>{`.qa-dialog[open]{animation:dlg-in var(--dur-modal) var(--ease-soft)}.qa-dialog[open]::backdrop{animation:fade-in var(--dur-modal) ease}@keyframes dlg-in{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}`}</style>
     </>
   );
 }
@@ -92,8 +91,8 @@ export const useDialogClose = () => useContext(DialogCloseCtx);
 export function Reveal({ children, delay = 0, className }: { children: ReactNode; delay?: number; className?: string }) {
   const reduce = useReducedMotion();
   return (
-    <motion.div className={className} initial={reduce ? false : { opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-60px' }} transition={{ duration: 0.42, delay, ease: [0.22, 1, 0.36, 1] }}>
+    <motion.div className={className} initial={reduce ? false : { opacity: 0, y: 8 }} whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '-60px' }} transition={{ duration: 0.28, delay, ease: [0.22, 1, 0.36, 1] }}>
       {children}
     </motion.div>
   );

@@ -27,6 +27,20 @@ export interface Database extends Queryable {
 
 const RLS_PRELUDE = 'set local role qauym_user';
 
+/**
+ * Runs `fn` inside the CURRENT transaction as the non-privileged `qauym_user` role with
+ * `app.user_id` set, so Row Level Security re-checks every statement for this profile.
+ * The role is reset afterwards, so audit/notification writes after it run as the owner again.
+ */
+export async function withRls<T>(q: Queryable, userId: string, fn: () => Promise<T>): Promise<T> {
+  await q.query(RLS_PRELUDE);
+  await q.query("select set_config('app.user_id', $1, true)", [userId]);
+  // On error the transaction is aborted and rolled back by the caller; the role ends with it.
+  const result = await fn();
+  await q.query('reset role');
+  return result;
+}
+
 async function createPglite(dataDir?: string): Promise<Database> {
   const { PGlite } = await import('@electric-sql/pglite');
   const identity = (v: string) => v;
@@ -117,16 +131,11 @@ export function getDb(): Promise<Database> {
   if (!g.__qauymDb) {
     g.__qauymDb = (async () => {
       if (env.databaseUrl) return createPostgres(env.databaseUrl);
-      if (process.env.VERCEL && !env.demoMode) {
-        throw new Error('DATABASE_URL is required outside of demo mode');
+      // Hosted deployments always use the real database. PGlite is for local development only.
+      if (process.env.VERCEL || process.env.NODE_ENV === 'production') {
+        throw new Error('DATABASE_URL is required in production');
       }
-      const dir = env.pgliteDir ?? (process.env.VERCEL ? '/tmp/qauym-pglite' : './.pglite');
-      const db = await createPglite(dir);
-      if (env.demoMode) {
-        const { ensureDemoSeed } = await import('./seed');
-        await ensureDemoSeed(db);
-      }
-      return db;
+      return createPglite(env.pgliteDir ?? './.pglite');
     })();
     g.__qauymDb.catch(() => {
       g.__qauymDb = undefined;

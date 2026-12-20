@@ -61,12 +61,10 @@ describe('targeted dashboard reads', () => {
   });
 });
 
-describe('demo seed', () => {
-  it('is idempotent and marks everyone as demo', async () => {
-    const { ensureDemoSeed } = await import('@/server/db/seed');
-    expect(await ensureDemoSeed(db)).toBe(false);
-    const [{ n }] = await db.query(`select count(*)::int as n from profiles where not is_demo`);
-    expect(n).toBe(0);
+describe('test fixture', () => {
+  it('is idempotent', async () => {
+    const { ensureTestSeed } = await import('./fixtures/seed');
+    expect(await ensureTestSeed(db)).toBe(false);
   });
 });
 

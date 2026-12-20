@@ -1,11 +1,11 @@
 import { createDatabase, type Database } from '@/server/db/client';
-import { ensureDemoSeed } from '@/server/db/seed';
+import { ensureTestSeed } from './fixtures/seed';
 import { loadActor, type Actor } from '@/server/authz';
 
-/** Fresh in-memory PGlite with migrations + synthetic demo seed. */
+/** Fresh in-memory PGlite with migrations + the test fixture. */
 export async function seededDb(): Promise<Database> {
   const db = await createDatabase({ pgliteDir: 'memory' });
-  await ensureDemoSeed(db);
+  await ensureTestSeed(db);
   return db;
 }
 
@@ -17,7 +17,7 @@ export async function actor(db: Database, displayName: string): Promise<Actor> {
 
 export async function newUser(db: Database, name: string, tracks: string[] = ['SAT']): Promise<Actor> {
   const [p] = await db.query(
-    `insert into profiles (display_name, is_demo, exam_tracks, onboarded_at) values ($1, true, $2, now()) returning id`,
+    `insert into profiles (display_name, is_demo, exam_tracks, onboarded_at) values ($1, false, $2, now()) returning id`,
     [name, tracks]);
   return (await loadActor(db, p.id))!;
 }

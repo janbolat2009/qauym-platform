@@ -1,17 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import { League_Spartan, Montserrat } from "next/font/google";
+import { Onest, Montserrat } from "next/font/google";
 import "./globals.css";
 import { cookies } from 'next/headers';
 
-const spartan = League_Spartan({
-  variable: "--font-spartan",
-  subsets: ["latin", "latin-ext"],
-  weight: ["700", "800"],
-  display: "swap",
+// Headings: Onest — a Cyrillic-first grotesque; cyrillic-ext carries the Kazakh letters Ә Ғ Қ Ң Ө Ұ Ү Һ І.
+const onest = Onest({
+  variable: "--font-onest",
+  subsets: ["latin", "cyrillic", "cyrillic-ext"],
+  display: "swap", // variable font: weights 100–900, headings use 650
 });
 
-// Montserrat covers Cyrillic and Kazakh letters (Ә Ғ Қ Ң Ө Ұ Ү Һ І) — it is also the
-// heading fallback for glyphs League Spartan does not have.
+// Body: Montserrat (kept from the brand), with Cyrillic and Kazakh coverage.
 const montserrat = Montserrat({
   variable: "--font-montserrat",
   subsets: ["latin", "cyrillic", "cyrillic-ext"],
@@ -23,9 +22,9 @@ const appUrl = process.env.APP_URL || "http://localhost:3000";
 
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),
-  title: { default: "QAUYM — Study Pod", template: "%s · QAUYM" },
+  title: { default: "QAUYM", template: "%s — QAUYM" },
   description:
-    "QAUYM — совместная подготовка к экзаменам в Study Pod с поддержкой ментора.",
+    "QAUYM — сообщество и рабочее пространство: программы подготовки, мероприятия и команды департаментов.",
   applicationName: "QAUYM",
   openGraph: {
     type: "website",
@@ -38,7 +37,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#245945",
+  themeColor: "#12392b",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -47,7 +46,7 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const language=(await cookies()).get('kaum_language')?.value;
   return (
-    <html lang={language==='en'?'en':language==='kz'?'kk':'ru'} className={`${spartan.variable} ${montserrat.variable} h-full`}>
+    <html lang={language==='en'?'en':language==='kz'?'kk':'ru'} className={`${onest.variable} ${montserrat.variable} h-full`}>
       <body className="min-h-full">{children}</body>
     </html>
   );

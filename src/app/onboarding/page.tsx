@@ -15,7 +15,7 @@ export default async function OnboardingPage() {
   if (actor.onboarded) redirect('/app');
   const [p] = await (await getDb()).query(`select goal from profiles where id=$1`, [actor.id]);
   return (
-    <AuthFrame title={language==='en'?'Welcome to Kaum':language==='kz'?'Kaum-ға қош келдіңіз':'Добро пожаловать в Kaum'}>
+    <AuthFrame title={language==='en'?'Welcome to QAUYM':language==='kz'?'QAUYM-ға қош келдіңіз':'Добро пожаловать в QAUYM'}>
       <OnboardingForm name={actor.displayName} tracks={actor.examTracks} goal={p?.goal ?? ''} language={language}/>
     </AuthFrame>
   );

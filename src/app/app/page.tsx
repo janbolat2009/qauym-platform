@@ -1,63 +1,264 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
-import { platformRole } from '@/server/authz';
-import { pageCtx } from '@/server/page';
-import { podsForActor } from '@/server/domain/pods';
-import { myAssignments } from '@/server/domain/assignments';
-import { nextMeeting } from '@/server/domain/events';
-import { practiceUsage } from '@/server/domain/practice';
-import { announcementsFor } from '@/server/domain/org';
-import { assignmentProgress, periodRange } from '@/server/domain/progress';
-import { formatDateTime } from '@/lib/time';
-import { Card, SubmissionBadge, PageHeader, ProgressBar, ExamBadge, Avatar } from '@/components/ui';
-import { ArrowUpRight, CalendarDays, ClipboardList, Target, Video, Users, MapPin, Bell } from 'lucide-react';
-import { redirect } from 'next/navigation';
+import clsx from 'clsx';
 import { cookies } from 'next/headers';
-import { languageOf,translate } from '@/lib/interface-language';
+import { ArrowUpRight, CalendarDays, ClipboardList, GraduationCap, ListChecks, Megaphone, Video } from 'lucide-react';
+import { pageCtx } from '@/server/page';
+import { can, roleLabels } from '@/server/authz';
+import { myAssignments } from '@/server/domain/assignments';
+import { calendarItems, nextMeeting } from '@/server/domain/events';
+import { practiceUsage } from '@/server/domain/practice';
+import { announcementsFor, attentionTasks, orgOverview } from '@/server/domain/organization';
+import { myTasks, TASK_STATUS } from '@/server/domain/departments';
+import { listPrograms } from '@/server/domain/programs';
+import { Avatar, EmptyState, ProgressBar, Section, Stat, Status, SubmissionBadge } from '@/components/ui';
+import { formatDate, formatDateTime, kzDayKey } from '@/lib/time';
+import { languageOf } from '@/lib/interface-language';
 
-export const metadata = { title: 'Обзор' };
-export const dynamic = 'force-dynamic';
+export const metadata: Metadata = { title: 'Обзор' };
 
-export default async function Dashboard({searchParams}:PageProps<'/app'>) {
-  const {actor,db} = await pageCtx();
-  if (['admin','support_agent'].includes(platformRole(actor)) && (await searchParams).view !== 'member') redirect('/app/ops');
-  if(actor.mentorPodIds.length&&(!actor.memberPodIds.length||(await searchParams).view!=='member')) redirect('/app/mentor');
-  const language=languageOf((await cookies()).get('kaum_language')?.value);
-  const t=(value:string)=>translate(language,value);
-  const now=new Date();
-  const [pods, assignments, meeting, usage, progress, news] = await Promise.all([
-    podsForActor(db,actor), myAssignments(db,actor,{limit:60}),
-    nextMeeting(db,actor,now,new Date(now.getTime()+90*86400_000)),
-    practiceUsage(db,actor.id), assignmentProgress(db,actor.id,periodRange('7d')), announcementsFor(db,actor,3),
+export default async function Dashboard() {
+  const { actor, db } = await pageCtx();
+  const lang = languageOf((await cookies()).get('kaum_language')?.value);
+  const now = new Date();
+  const leadership = can(actor, 'org.overview');
+  const staff = actor.departments.length > 0 || actor.orgRoles.length > 0;
+  const learner = actor.memberPodIds.length > 0;
+  const mentor = actor.mentorPodIds.length > 0;
+
+  const [org, attention, tasks, events, news, programs, meeting, assignments, usage, mentorPods] = await Promise.all([
+    leadership ? orgOverview(db, actor) : null,
+    leadership ? attentionTasks(db, actor, 5) : [],
+    staff ? myTasks(db, actor, 6) : [],
+    calendarItems(db, actor, { from: now, to: new Date(now.getTime() + 30 * 86400_000), kinds: ['webinar', 'general', 'pod_meeting'] }),
+    announcementsFor(db, actor, 3),
+    listPrograms(db, actor),
+    learner ? nextMeeting(db, actor, now, new Date(now.getTime() + 60 * 86400_000)) : null,
+    learner ? myAssignments(db, actor, { limit: 30 }) : [],
+    learner ? practiceUsage(db, actor.id) : null,
+    mentor ? db.query(`select p.id, p.exam, p.number,
+                         (select count(*)::int from pod_memberships m where m.pod_id = p.id and m.left_at is null) as members
+                         from pods p where p.id = any($1::uuid[]) and p.archived_at is null order by p.exam, p.number`, [actor.mentorPodIds]) : [],
   ]);
-  const open=assignments.filter(a=>a.status==='pending'||a.status==='overdue').sort((a,b)=>+new Date(a.dueAt)-+new Date(b.dueAt));
-  const overdue=open.filter(a=>a.status==='overdue');
-  const pending=open.filter(a=>a.status==='pending');
-  const list=(items:typeof open)=>items.length?<ul className="mt-2 divide-y divide-line">{items.slice(0,5).map(a=><li key={a.id}><Link className="workspace-row flex flex-wrap items-center justify-between gap-3 px-2 py-3" href={'/app/assignments/'+a.id}><span className="flex min-w-0 items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-mist-soft text-forest"><ClipboardList className="size-4" aria-hidden /></span><span className="min-w-0"><strong className="block text-sm">{a.title}</strong><small className="text-muted">{formatDateTime(a.dueAt)} · {a.podName}</small></span></span><SubmissionBadge status={a.status}/></Link></li>)}</ul>:<p className="py-4 text-sm text-muted">{t("Нет заданий.")}</p>;
-  return <div>
-    <PageHeader title={(language==='en'?'Hello, ':language==='kz'?'Сәлем, ':'Привет, ')+actor.displayName.split(' ')[0]} description={new Intl.DateTimeFormat(language==='kz'?'kk-KZ':language==='en'?'en-GB':'ru-RU',{weekday:'long',day:'numeric',month:'long',timeZone:'Asia/Qyzylorda'}).format(now)} actions={<Link className="btn btn-secondary" href="/app/calendar"><CalendarDays className="size-4" aria-hidden />{t("Открыть календарь")}</Link>}/>
-    <div className="grid gap-5 xl:grid-cols-[1.65fr_1fr]">
-      <div className="grid min-w-0 content-start gap-5">
-        <Card className="workspace-hero min-h-52">
-          <p className="flex items-center gap-2 text-sm font-semibold text-mint"><Video className="size-4" aria-hidden />{t("Ближайшая встреча")}</p>
-          {meeting?<div className="mt-4"><h2 className="max-w-lg text-3xl text-white">{meeting.title}</h2><p className="mt-2 text-sm text-white/85">{meeting.meta} · {formatDateTime(meeting.starts_at)}</p>
-            <p className="mt-2 flex items-center gap-2 text-sm text-white/85"><MapPin className="size-4" aria-hidden />{meeting.meeting_format==='offline'?t('Офлайн')+' · '+(meeting.location||''):meeting.meeting_format==='online'||meeting.meeting_url?t('Онлайн'):t('Формат уточнит группа')}</p>
-            <div className="mt-5 flex flex-wrap gap-2">{meeting.meeting_url?<a className="btn btn-mint" href={meeting.meeting_url} target="_blank" rel="noopener noreferrer">{t("Присоединиться")} <ArrowUpRight className="size-4" aria-hidden /></a>:null}<Link className="btn btn-secondary" href={'/app/calendar/'+meeting.id}>{t("Подробнее")}</Link></div></div>:<div className="mt-4"><h2 className="text-2xl text-white">{t('Встреч пока нет.')}</h2><Link className="btn btn-mint mt-5" href="/app/calendar">{t("Открыть календарь")}</Link></div>}
-        </Card>
-        <Card>
-          <div className="flex items-center justify-between gap-2"><h2 className="text-xl">{t("Все задания")}</h2><Link className="btn btn-ghost btn-sm" href="/app/assignments">{t("Подробнее")} <ArrowUpRight className="size-4" aria-hidden /></Link></div>
-          {overdue.length>0?<div className="mt-4 rounded-xl border border-danger/15 bg-danger-soft/40 p-3"><h3 className="text-base text-danger">{t('Просрочено')} · {overdue.length}</h3>{list(overdue)}</div>:null}
-          <h3 className="mt-4 text-base">{t('К выполнению')} · {pending.length}</h3>{list(pending)}
-        </Card>
-        <Card><h2 className="flex items-center gap-2 text-xl"><Bell className="size-5 text-forest" aria-hidden />{t("Объявления")}</h2>{news.length?<ul className="mt-2 divide-y divide-line">{news.map(n=><li key={n.id} className="py-3"><strong className="text-sm">{n.title}</strong><p className="mt-1 text-sm text-muted whitespace-pre-line">{n.body}</p></li>)}</ul>:<p className="mt-3 text-sm text-muted">{t("Новых объявлений нет.")}</p>}</Card>
-      </div>
-      <div className="grid min-w-0 content-start gap-5">
-        <Card><div className="flex items-center justify-between"><h2 className="text-xl">{t("Мои группы")}</h2><Users className="size-5 text-forest" aria-hidden /></div>
-          {pods.length?<ul className="mt-3 grid gap-2">{pods.map(p=><li key={p.id}><Link className="workspace-row flex items-center gap-3 border border-line p-3" href={'/app/pods/'+p.id}><Avatar name={p.name} size={38}/><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{p.name}</p><div className="mt-1"><ExamBadge exam={p.exam}/></div></div><ArrowUpRight className="size-4 text-subtle" aria-hidden /></Link></li>)}</ul>:<p className="mt-3 text-sm text-muted">{language==='en'?'No groups yet':language==='kz'?'Топтар әлі жоқ':'Пока нет групп'}</p>}
-          <Link href="/app/pods" className="btn btn-secondary mt-4 w-full">{t("Мои Pod")}</Link>
-        </Card>
-        <Card><h2 className="text-lg">{t("Прогресс за неделю")}</h2><div className="mt-3 flex items-baseline gap-2"><strong className="tabular font-display text-4xl">{progress.submitted}<span className="text-xl text-subtle">/{progress.assigned}</span></strong><span className="text-xs text-muted">{language==='en'?'Completed':language==='kz'?'Орындалған':'Выполнено'}</span></div><ProgressBar className="mt-3" value={progress.submitted} max={progress.assigned} label={t("Прогресс за неделю")}/><Link className="btn btn-ghost mt-3 !px-0" href="/app/progress">{t("Мой прогресс")} <ArrowUpRight className="size-4" aria-hidden /></Link></Card>
-        <Card className="bg-mist-soft/50"><h2 className="flex items-center gap-2 text-lg"><Target className="size-5 text-forest" aria-hidden />{t("Практика")}</h2><p className="mt-2 text-sm text-muted">{language==='en'?'Attempts remaining':language==='kz'?'Қалған жауаптар':'Осталось ответов'}</p><p className="tabular font-display text-4xl font-extrabold text-forest">{usage.remaining}<span className="text-xl text-subtle">/{usage.limit}</span></p><ProgressBar className="mt-2" value={usage.remaining} max={usage.limit} label={t("Практика")}/><Link className="mt-4 btn btn-primary w-full" href="/app/practice">{t("Начать практику")} <ArrowUpRight className="size-4" aria-hidden /></Link></Card>
+
+  const today = kzDayKey();
+  const first = actor.displayName.split(/\s+/)[0];
+  const hello = lang === 'en' ? 'Hello' : lang === 'kz' ? 'Сәлем' : 'Привет';
+  const roles = roleLabels(actor);
+  const openAssignments = assignments.filter((a) => a.status === 'pending' || a.status === 'overdue')
+    .sort((a, b) => +new Date(a.dueAt) - +new Date(b.dueAt));
+  const overdueTasks = tasks.filter((t) => t.due_date && String(t.due_date).slice(0, 10) < today);
+  const upcoming = events.filter((e) => e.status !== 'cancelled').slice(0, 4);
+  const openPrograms = programs.filter((p) => p.status === 'open' && p.accepts_applications).slice(0, 3);
+
+  // The one solid band at the top: what needs this person next.
+  const focus = learner && meeting
+    ? { icon: Video, label: 'Ближайшая встреча', title: meeting.title, meta: formatDateTime(meeting.starts_at), href: `/app/calendar/${meeting.id}`, cta: 'Открыть встречу', external: meeting.meeting_url as string | null }
+    : tasks[0]
+      ? { icon: ListChecks, label: overdueTasks.length ? `Просрочено задач: ${overdueTasks.length}` : 'Ваша следующая задача', title: tasks[0].title,
+          meta: `${tasks[0].dept_name ?? 'Между отделами'}${tasks[0].due_date ? `, срок ${formatDate(String(tasks[0].due_date).slice(0, 10))}` : ''}`, href: `/app/tasks/${tasks[0].id}`, cta: 'Открыть задачу', external: null }
+      : upcoming[0]
+        ? { icon: CalendarDays, label: 'Ближайшее мероприятие', title: upcoming[0].title, meta: formatDateTime(upcoming[0].startsAt), href: upcoming[0].href, cta: 'Подробнее', external: null }
+        : null;
+
+  return (
+    <div>
+      <header className="mb-8">
+        <p className="text-sm font-semibold text-calm">
+          {new Intl.DateTimeFormat(lang === 'kz' ? 'kk-KZ' : lang === 'en' ? 'en-GB' : 'ru-RU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Almaty' }).format(now)}
+        </p>
+        <h1 className="mt-1 text-[2rem] leading-[1.1] text-ink sm:text-display">{hello}, {first}</h1>
+        {roles.length ? <p className="mt-2 text-muted">{roles.join('; ')}</p> : null}
+      </header>
+
+      {focus ? (
+        <section aria-label={focus.label} className="workspace-hero on-dark mb-8 flex flex-col gap-5 rounded-[var(--radius-card)] p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-sm font-semibold text-mint"><focus.icon className="size-4" aria-hidden /> {focus.label}</p>
+            <h2 className="mt-3 text-[1.6rem] leading-tight text-white sm:text-[2rem]">{focus.title}</h2>
+            <p className="mt-2 text-white/80">{focus.meta}</p>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {focus.external ? <a className="btn btn-mint" href={focus.external} target="_blank" rel="noopener noreferrer">Присоединиться <ArrowUpRight className="size-4" aria-hidden /></a> : null}
+            <Link className={focus.external ? 'btn btn-secondary' : 'btn btn-mint'} href={focus.href}>{focus.cta}</Link>
+          </div>
+        </section>
+      ) : null}
+
+      {org ? (
+        <Section title="Организация сейчас" action={<Link href="/app/org" className="link text-sm">Подробнее</Link>}>
+          <div className="card grid grid-cols-2 sm:grid-cols-4 [&>*]:p-5">
+            <Stat label="Открыто задач" value={org.open_tasks} />
+            <Stat label="Просрочено" value={org.overdue_tasks} tone={org.overdue_tasks ? 'alert' : undefined} />
+            <Stat label="Готово за 7 дней" value={org.done_7d} />
+            <Stat label="Заявок ждут" value={org.applications_pending} />
+          </div>
+        </Section>
+      ) : null}
+
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-8">
+          {leadership ? (
+            <Section title="Требует внимания">
+              {attention.length ? (
+                <ul className="card row-list overflow-hidden">
+                  {attention.map((t) => (
+                    <li key={t.id}>
+                      <Link href={`/app/tasks/${t.id}`} className="row-link">
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold text-ink">{t.title}</span>
+                          <span className="text-sm text-subtle">{t.dept_name ?? 'Между отделами'}{t.assignee ? `, ${t.assignee}` : ''}</span>
+                        </span>
+                        <Status value={t.status} label={TASK_STATUS[t.status as 'todo']} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : <EmptyState icon={ListChecks} title="Ничего не горит" text="Просроченные, срочные и заблокированные задачи департаментов появятся здесь." />}
+            </Section>
+          ) : null}
+
+          {staff ? (
+            <Section title="Мои задачи" action={<Link href="/app/tasks" className="link text-sm">Все</Link>}>
+              {tasks.length ? (
+                <ul className="card row-list overflow-hidden">
+                  {tasks.map((t) => {
+                    const due = t.due_date ? String(t.due_date).slice(0, 10) : null;
+                    return (
+                      <li key={t.id}>
+                        <Link href={`/app/tasks/${t.id}`} className="row-link">
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-semibold text-ink">{t.title}</span>
+                            <span className="text-sm text-subtle">{t.dept_name ?? 'Между отделами'}</span>
+                          </span>
+                          <span className="grid justify-items-end gap-0.5">
+                            <Status value={t.status} label={TASK_STATUS[t.status as 'todo']} />
+                            {due ? <span className={clsx('text-xs', due < today ? 'font-semibold text-danger' : 'text-subtle')}>до {formatDate(due)}</span> : null}
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <EmptyState icon={ListChecks} title="Открытых задач нет"
+                  action={actor.departments[0] ? <Link href={`/app/departments/${actor.departments[0].slug}`} className="btn btn-secondary btn-sm">Открыть {actor.departments[0].name}</Link> : undefined} />
+              )}
+            </Section>
+          ) : null}
+
+          {learner ? (
+            <Section title="Задания" action={<Link href="/app/assignments" className="link text-sm">Все</Link>}>
+              {openAssignments.length ? (
+                <ul className="card row-list overflow-hidden">
+                  {openAssignments.slice(0, 5).map((a) => (
+                    <li key={a.id}>
+                      <Link href={`/app/assignments/${a.id}`} className="row-link">
+                        <ClipboardList className="size-4 shrink-0 text-subtle" aria-hidden />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold text-ink">{a.title}</span>
+                          <span className="text-sm text-subtle">до {formatDateTime(a.dueAt)}, {a.podName}</span>
+                        </span>
+                        <SubmissionBadge status={a.status} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : <EmptyState icon={ClipboardList} title="Все задания сданы" text="Новые задания от ментора появятся здесь." />}
+            </Section>
+          ) : null}
+
+          {mentor ? (
+            <Section title="Мои группы" action={<Link href="/app/mentor" className="link text-sm">Кабинет ментора</Link>}>
+              <ul className="card row-list overflow-hidden">
+                {mentorPods.map((p) => (
+                  <li key={p.id}>
+                    <Link href={`/app/mentor/${p.id}`} className="row-link">
+                      <GraduationCap className="size-4 shrink-0 text-subtle" aria-hidden />
+                      <span className="flex-1 font-semibold text-ink">{p.exam} Pod {p.number}</span>
+                      <span className="text-sm text-subtle">{p.members} участн.</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
+
+          {!staff && !learner && !mentor ? (
+            <Section title="С чего начать">
+              <div className="card card-pad grid gap-3 text-sm text-muted">
+                <p>Вы вошли как участник. Подайте заявку в программу подготовки, и после зачисления здесь появятся группа, встречи и задания.</p>
+                <p><Link href="/app/programs" className="btn btn-primary">Открыть программы</Link></p>
+              </div>
+            </Section>
+          ) : null}
+        </div>
+
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-8">
+          <Section title="Мероприятия" action={<Link href="/app/calendar" className="link text-sm">Календарь</Link>}>
+            {upcoming.length ? (
+              <ul className="card row-list overflow-hidden">
+                {upcoming.map((e) => (
+                  <li key={e.id}>
+                    <Link href={e.href ?? '/app/calendar'} className="row-link">
+                      <span className="grid w-11 shrink-0 place-items-center rounded-lg bg-mist-soft py-1 text-center font-display leading-tight text-forest">
+                        <span className="tabular text-base font-semibold">{new Date(e.startsAt).toLocaleDateString('ru-RU', { day: 'numeric', timeZone: 'Asia/Almaty' })}</span>
+                        <span className="text-[0.65rem] font-semibold">{new Date(e.startsAt).toLocaleDateString('ru-RU', { month: 'short', timeZone: 'Asia/Almaty' })}</span>
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold text-ink">{e.title}</span>
+                        <span className="block truncate text-sm text-subtle">{formatDateTime(e.startsAt)}{e.meta ? `, ${e.meta}` : ''}</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : <EmptyState icon={CalendarDays} title="В ближайший месяц ничего нет" />}
+          </Section>
+
+          {usage ? (
+            <Section title="Практика">
+              <div className="card card-pad">
+                <p className="text-sm text-subtle">Осталось ответов сегодня</p>
+                <p className="tabular mt-1 font-display text-[2rem] font-semibold leading-none text-ink">{usage.remaining}<span className="text-lg text-subtle"> из {usage.limit}</span></p>
+                <ProgressBar className="mt-3" value={usage.remaining} max={usage.limit} label="Остаток практики на сегодня" />
+                <Link className="btn btn-primary mt-4 w-full" href="/app/practice">Начать практику</Link>
+              </div>
+            </Section>
+          ) : null}
+
+          <Section title="Объявления" action={<Link href="/app/announcements" className="link text-sm">Все</Link>}>
+            {news.length ? (
+              <ul className="grid gap-3">
+                {news.map((n) => (
+                  <li key={n.id} className="card card-pad">
+                    <p className="flex items-center gap-2 text-xs text-subtle"><Avatar name={n.author ?? 'QAUYM'} url={n.author_avatar} size={20} /> {n.author ?? 'QAUYM'}, {formatDate(n.published_at)}</p>
+                    <p className="mt-2 font-semibold text-ink">{n.title}</p>
+                    <p className="prose-plain mt-1 line-clamp-3 text-sm text-muted">{n.body}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : <EmptyState icon={Megaphone} title="Новых объявлений нет" />}
+          </Section>
+
+          {openPrograms.length ? (
+            <Section title="Идёт набор" action={<Link href="/app/programs" className="link text-sm">Все программы</Link>}>
+              <ul className="card row-list overflow-hidden">
+                {openPrograms.map((p) => (
+                  <li key={p.id}>
+                    <Link href={`/app/programs/${p.id}`} className="row-link">
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold text-ink">{p.title}</span>
+                        {p.summary ? <span className="block truncate text-sm text-subtle">{p.summary}</span> : null}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
+        </div>
       </div>
     </div>
-  </div>;
+  );
 }

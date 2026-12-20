@@ -11,12 +11,15 @@ export default async function JoinPage({ searchParams }: PageProps<'/join'>) {
   const s = await getSession();
   if (s.status === 'anonymous') redirect('/login');
   if (s.status === 'ok') redirect('/app');
-  const checked = (await searchParams).checked === '1';
+  const sp = await searchParams;
+  const checked = sp.checked === '1';
+  const checkFailed = sp.error === 'check';
   return (
     <AuthFrame
       title="Остался один шаг"
       lead="Платформа открыта участникам Discord-сервера QAUYM. Мы проверили ваш аккаунт — он пока не состоит на сервере."
     >
+      {checkFailed ? <p role="alert" className="mb-4 rounded-2xl bg-warning-soft px-4 py-3 text-sm font-medium text-warning">Discord сейчас не ответил на проверку. Мы не открываем кабинет без подтверждения — попробуйте через пару минут.</p> : null}
       {checked ? <p role="status" className="mb-4 rounded-2xl bg-warning-soft px-4 py-3 text-sm font-medium text-warning">Проверили снова — участие на сервере пока не найдено.</p> : null}
       <ol className="mb-6 grid gap-3 text-sm text-ink">
         <li className="flex gap-3"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-mist-soft font-bold text-forest">1</span> Вступите в Discord-сервер QAUYM тем же аккаунтом.</li>

@@ -2,20 +2,21 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { AlertCircle, Info } from 'lucide-react';
 import { AuthFrame } from '@/components/auth-frame';
-import { discordConfigured, env, googleConfigured } from '@/server/env';
-import { getSession } from '@/server/auth/session';
-import { DEMO_PERSONAS } from '@/server/db/seed';
-import { DemoForm } from './demo-form';
-import { cookies } from 'next/headers';
-import { languageOf,translate } from '@/lib/interface-language';
+import { env } from '@/server/env';
+import { devLoginEnabled, getSession } from '@/server/auth/session';
+import { authSettings } from '@/server/supabase/server';
+import { getDb } from '@/server/db/client';
+import { devLoginAction, signInWithDiscordAction, signInWithGoogleAction } from '@/app/actions/auth';
+import { EmailForm } from './email-form';
 
 export const metadata: Metadata = { title: 'Вход' };
 
 const ERRORS: Record<string, string> = {
-  denied: 'Вход отменён в Discord. Попробуйте ещё раз, когда будете готовы.',
-  state: 'Сессия входа устарела. Начните вход заново.',
-  provider: 'Discord сейчас не ответил. Попробуйте через минуту.',
-  not_configured: 'Вход через Discord ещё не настроен администратором платформы.',
+  denied: 'Вход отменён. Попробуйте ещё раз, когда будете готовы.',
+  state: 'Ссылка или сессия входа устарела. Начните вход заново.',
+  provider: 'Сервис входа сейчас не ответил. Попробуйте через минуту.',
+  server: 'Не удалось завершить вход. Попробуйте ещё раз — если ошибка повторится, напишите команде QAUYM.',
+  unavailable: 'Этот способ входа сейчас выключен.',
 };
 
 function DiscordIcon() {
@@ -26,34 +27,68 @@ function DiscordIcon() {
   );
 }
 
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-5" aria-hidden>
+      <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7Z" />
+      <path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1 .7-2.4 1.1-4 1.1-3.1 0-5.7-2.1-6.6-4.9h-4v3.1A12 12 0 0 0 12 24Z" />
+      <path fill="#FBBC05" d="M5.4 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1Z" />
+      <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.4 6.6l4 3.1c.9-2.8 3.5-4.9 6.6-4.9Z" />
+    </svg>
+  );
+}
+
 export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
   const s = await getSession();
   if (s.status === 'ok') redirect('/app');
+  if (s.status === 'no_profile') redirect('/auth/complete');
+  if (s.status === 'not_member') redirect('/join');
   const sp = await searchParams;
-  const error = typeof sp.error === 'string' ? ERRORS[sp.error] : undefined;
-  const configured = discordConfigured();
-  const lang=languageOf((await cookies()).get('kaum_language')?.value);
-  const t=(value:string)=>translate(lang,value);
-  const lead=lang==='en'?'Sign in with Google or Discord. If you already have a profile, connect the second account in settings.':lang==='kz'?'Google немесе Discord арқылы кір. Профилің бар болса, екінші аккаунтты баптауларда байланыстыр.':'Войдите через Google или Discord. Если у вас уже есть профиль, привяжите второй аккаунт в настройках.';
+  const error = typeof sp.error === 'string' ? (ERRORS[sp.error] ?? ERRORS.server) : undefined;
+  const methods = await authSettings();
+  const any = methods.discord || methods.google || methods.email;
+  const dev = devLoginEnabled()
+    ? await (await getDb()).query<{ id: string; display_name: string; headline: string | null }>(
+      `select id, display_name, headline from profiles order by display_name limit 30`)
+    : [];
+
   return (
-    <AuthFrame title={t('Вход в QAUYM')} lead={lead}>
+    <AuthFrame
+      title="Вход в QAUYM"
+      lead="Один аккаунт для учёбы, мероприятий и работы в командах. Роли и доступ к департаментам назначает руководство."
+    >
       {error ? (
         <p role="alert" className="mb-5 flex items-start gap-2 rounded-2xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
           <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden /> {error}
         </p>
       ) : null}
-      {googleConfigured()?<a href="/api/auth/google/start" className="btn btn-secondary btn-lg mb-3 w-full">{t('Войти через Google')}</a>:null}
-      {configured ? (
-        <a href="/api/auth/discord/start" className="btn btn-lg w-full bg-[#5865F2] text-white hover:bg-[#4752c4]">
-          <DiscordIcon /> {t('Войти через Discord')}
-        </a>
-      ) : (
-        <p className="flex items-start gap-2 rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-muted">
-          <Info className="mt-0.5 size-4 shrink-0 text-forest" aria-hidden />
-          Вход через Discord появится после того, как администратор подключит приложение Discord и сервер.
-        </p>
-      )}
-      <p className="mt-4 text-sm text-muted">
+
+      <div className="grid gap-3">
+        {methods.discord ? (
+          <form action={signInWithDiscordAction}>
+            <button className="btn btn-lg btn-discord w-full"><DiscordIcon /> Войти через Discord</button>
+          </form>
+        ) : null}
+        {methods.google ? (
+          <form action={signInWithGoogleAction}>
+            <button className="btn btn-lg btn-secondary w-full"><GoogleIcon /> Войти через Google</button>
+          </form>
+        ) : null}
+        {methods.email ? (
+          <>
+            {methods.discord || methods.google ? <p className="auth-divider"><span>или по почте</span></p> : null}
+            <EmailForm />
+          </>
+        ) : null}
+        {!any ? (
+          <p className="flex items-start gap-2 rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-muted">
+            <Info className="mt-0.5 size-4 shrink-0 text-forest" aria-hidden />
+            Вход ещё не настроен: администратору нужно включить провайдер Discord в Supabase Auth.
+          </p>
+        ) : null}
+      </div>
+
+      <p className="mt-5 text-sm text-muted">
         Ещё не в сообществе?{' '}
         {env.inviteUrl ? (
           <a className="link" href={env.inviteUrl} target="_blank" rel="noopener noreferrer">Вступить в Discord QAUYM</a>
@@ -62,15 +97,23 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
         )}
       </p>
 
-      {env.demoMode ? (
-        <section className="mt-10 rounded-[var(--radius-card)] border border-warning/30 bg-warning-soft/60 p-5" aria-labelledby="demo-title">
-          <h2 id="demo-title" className="flex items-center gap-2 text-lg text-ink">
-            Демонстрация <span className="badge badge-warning">вымышленные данные</span>
-          </h2>
-          <p className="mb-4 mt-1 text-sm text-muted">
-            Посмотрите платформу глазами разных ролей. Все люди и записи синтетические; демо-аккаунты не имеют доступа к реальным данным и ролям.
-          </p>
-          <DemoForm personas={DEMO_PERSONAS.map((p) => ({ key: p.key, name: p.label, blurb: p.blurb }))} />
+      {dev.length ? (
+        <section className="mt-10 rounded-[var(--radius-card)] border border-dashed border-line p-5" aria-labelledby="dev-title">
+          <h2 id="dev-title" className="text-base text-ink">Локальная разработка</h2>
+          <p className="mb-3 mt-1 text-sm text-muted">Тестовые профили встроенной базы. На сервере этот блок не существует.</p>
+          <ul className="grid gap-2">
+            {dev.map((p) => (
+              <li key={p.id}>
+                <form action={devLoginAction}>
+                  <input type="hidden" name="profileId" value={p.id} />
+                  <button className="btn btn-ghost w-full justify-between">
+                    <span>{p.display_name}</span>
+                    <span className="text-xs text-muted">{p.headline}</span>
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
     </AuthFrame>

@@ -146,9 +146,10 @@ export async function completeMeeting(q:Queryable,a:Actor,eventId:string) {
   await cancelJobs(q,'event',eventId);
 }
 
-function canSeeEvent(a: Actor, ev: { audience: string; pod_id: string | null; exam: string | null }) {
+function canSeeEvent(a: Actor, ev: { audience: string; pod_id: string | null; exam: string | null; department_id?: string | null }) {
   if (ev.audience === 'all') return true;
   if (ev.audience === 'pod') return Boolean(ev.pod_id && canViewPod(a, ev.pod_id));
+  if (ev.audience === 'department') return a.departments.some((d) => d.departmentId === ev.department_id) || can(a, 'departments.view_all');
   return Boolean(ev.exam && a.examTracks.includes(ev.exam as never)) || isOps(a) || can(a, 'events.general.manage');
 }
 
@@ -178,11 +179,13 @@ export async function getEvent(q: Queryable, a: Actor, eventId: string) {
 const visibleCalendarEvents = `e.starts_at < $2::timestamptz and e.ends_at > $1::timestamptz
         and (e.audience = 'all'
           or (e.audience = 'pod' and e.pod_id = any($3::uuid[]))
-          or (e.audience = 'exam' and (e.exam = any($4::text[]) or $5)))`;
+          or (e.audience = 'exam' and (e.exam = any($4::text[]) or $5))
+          or (e.audience = 'department' and (e.department_id = any($6::uuid[]) or $7)))`;
 
 function calendarScope(a: Actor, from: Date, to: Date) {
+  // $6 / $7: my departments, and leadership that sees every department
   return [from.toISOString(), to.toISOString(), [...new Set([...a.memberPodIds, ...a.mentorPodIds])], a.examTracks,
-    isOps(a) || can(a, 'events.general.manage')];
+    isOps(a) || can(a, 'events.general.manage'), a.departments.map((d) => d.departmentId), can(a, 'departments.view_all')];
 }
 
 function calendarMeta(e: { pod_exam?: string; pod_number?: number; audience: string; exam?: string }) {
@@ -212,9 +215,9 @@ export async function calendarItems(
     wants('pod_meeting', 'webinar', 'deadline', 'duel', 'general') ? q.query(
     `select e.*, p.exam as pod_exam, p.number as pod_number from events e left join pods p on p.id = e.pod_id
       where ${visibleCalendarEvents}
-        and ($6::uuid is null or e.pod_id = $6)
-        and ($7::text is null or coalesce(e.exam, p.exam) = $7)
-        and ($8::text[] is null or e.kind = any($8))
+        and ($8::uuid is null or e.pod_id = $8)
+        and ($9::text is null or coalesce(e.exam, p.exam) = $9)
+        and ($10::text[] is null or e.kind = any($10))
       order by e.starts_at`,
     [...calendarScope(a, range.from, range.to), range.podId ?? null, range.exam ?? null, kinds],
     ) : Promise.resolve([]),

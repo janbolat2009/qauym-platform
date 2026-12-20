@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 import { staffCtx } from '@/server/page';
 import { can, EXAMS } from '@/server/authz';
 import { orgShow } from '@/server/nav';
-import { eventRegistrations } from '@/server/domain/org';
+import { eventRegistrations } from '@/server/domain/organization';
 import { KIND_LABELS, type EventKind } from '@/server/domain/events';
 import { cancelMeetingAction, createMeetingAction } from '@/app/actions/staff';
 import { OrgTabs } from '@/components/ops-tabs';
@@ -24,7 +24,7 @@ export default async function EventsAdmin() {
   const start = toKzLocalInput(fromNow(2 * 86400_000)).slice(0, 11) + '18:00';
   return (
     <>
-      <PageHeader title="События и вебинары" description="Общие события для всех участников или одного экзамена. Ссылку на встречу вставляет организатор — платформа ссылки не создаёт." back={{ href: '/app/org', label: 'Организация' }} />
+      <PageHeader title="Общие мероприятия" description="Общие события для всех участников или одного экзамена. Ссылку на встречу вставляет организатор: платформа ссылки не создаёт." />
       <OrgTabs show={orgShow(actor)} />
       <div className="grid gap-5 lg:grid-cols-[1fr_1.3fr]">
         <Card as="section" aria-labelledby="new" className="self-start">
@@ -53,12 +53,12 @@ export default async function EventsAdmin() {
               <li key={e.id} className="card card-pad">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <Link href={`/app/calendar/${e.id}`} className="font-semibold hover:text-forest">{e.title}</Link>
-                  <span className="flex gap-2">{e.status === 'cancelled' ? <Badge tone="danger">Отменено</Badge> : null}<Badge tone="neutral">{KIND_LABELS[e.kind as EventKind]}{e.audience === 'exam' ? ` · ${e.exam}` : ''}</Badge></span>
+                  <span className="flex gap-2">{e.status === 'cancelled' ? <Badge tone="danger">Отменено</Badge> : null}<Badge tone="neutral">{KIND_LABELS[e.kind as EventKind]}{e.audience === 'exam' ? `, ${e.exam}` : ''}</Badge></span>
                 </div>
-                <p className="mt-1 text-sm text-muted">{formatDateTime(e.starts_at)} · {e.meeting_url ? 'ссылка есть' : 'ссылки пока нет'}{e.requires_registration ? ` · идут: ${e.going}` : ''}</p>
+                <p className="mt-1 text-sm text-muted">{formatDateTime(e.starts_at)}, {e.meeting_url ? 'ссылка есть' : 'ссылки пока нет'}{e.requires_registration ? `, идут: ${e.going}` : ''}</p>
                 {regs.get(e.id)?.length ? (
                   <details className="mt-2 text-sm"><summary className="cursor-pointer text-forest">Список регистраций</summary>
-                    <ul className="mt-2 grid gap-1">{regs.get(e.id)!.map((r, i) => <li key={i}>{r.display_name} — {r.status === 'going' ? 'придёт' : 'не придёт'}</li>)}</ul>
+                    <ul className="mt-2 grid gap-1">{regs.get(e.id)!.map((r, i) => <li key={i}>{r.display_name}: {r.status === 'going' ? 'придёт' : 'не придёт'}</li>)}</ul>
                   </details>
                 ) : null}
                 {e.status === 'scheduled' && new Date(e.starts_at) > new Date() ? (

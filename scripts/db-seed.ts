@@ -1,20 +1,19 @@
 /**
- * Loads synthetic demo data (fictional people flagged is_demo, original example questions).
- * Refuses to run unless DEMO_MODE=true. Never touches real accounts or roles.
+ * Loads the test fixture (fictional people, original example questions) into the LOCAL PGlite database
+ * for browser checks. It refuses any server database: fictional records never reach staging or production.
  */
 import { createDatabase } from '../src/server/db/client';
-import { ensureDemoSeed } from '../src/server/db/seed';
+import { ensureTestSeed } from '../tests/fixtures/seed';
 
 async function main() {
-  if (process.env.DEMO_MODE !== 'true') {
-    console.error('Refusing to seed: DEMO_MODE is not "true". Demo data must never be loaded into a production database.');
+  if (process.env.DATABASE_URL || process.env.VERCEL) {
+    console.error('Refusing to seed: DATABASE_URL is set. The test fixture loads only into the local PGlite database.');
     process.exit(1);
   }
-  const url = process.env.DATABASE_URL;
-  const db = await createDatabase(url ? { url } : { pgliteDir: process.env.PGLITE_DATA_DIR || './.pglite' });
+  const db = await createDatabase({ pgliteDir: process.env.PGLITE_DATA_DIR || './.pglite' });
   try {
-    const seeded = await ensureDemoSeed(db);
-    console.log(seeded ? 'Demo data loaded.' : 'Demo data already present — nothing to do.');
+    const seeded = await ensureTestSeed(db);
+    console.log(seeded ? 'Test fixture loaded into local PGlite.' : 'Test fixture already present — nothing to do.');
   } finally {
     await db.close();
   }

@@ -14,8 +14,12 @@ export function OnboardingForm({ name, tracks, goal,language }: { name: string; 
         <label className="label" htmlFor="ob-name">{t('Как вас называть')}</label>
         <input id="ob-name" name="displayName" className="input" defaultValue={name} required minLength={2} maxLength={80} autoComplete="nickname" />
       </div>
+      <div className="field">
+        <label className="label" htmlFor="ob-headline">{t('Кратко о себе')} <span className="font-normal text-subtle">{t('(необязательно)')}</span></label>
+        <input id="ob-headline" name="headline" className="input" maxLength={120} placeholder="11 класс, Алматы" />
+      </div>
       <fieldset>
-        <legend className="label mb-2">{t('Направления подготовки')}</legend>
+        <legend className="label mb-2">{t('Направления подготовки')} <span className="font-normal text-subtle">{t('(необязательно)')}</span></legend>
         <div className="grid grid-cols-2 gap-2">
           {EXAMS.map((e) => (
             <label key={e} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border border-line-strong bg-surface px-4 font-semibold has-[:checked]:border-forest has-[:checked]:bg-mist-soft has-[:checked]:text-forest">
@@ -24,7 +28,7 @@ export function OnboardingForm({ name, tracks, goal,language }: { name: string; 
             </label>
           ))}
         </div>
-        <p className="hint mt-2">{t('Это поможет Operations назначить вас в подходящий Pod. Изменить можно в настройках.')}</p>
+        <p className="hint mt-2">{t('Нужно участникам программ подготовки. Сотрудникам команды можно пропустить.')}</p>
       </fieldset>
       <div className="field">
         <label className="label" htmlFor="ob-goal">{t('Ваша цель')} <span className="font-normal text-subtle">{t('(необязательно)')}</span></label>
