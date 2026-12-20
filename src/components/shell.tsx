@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import Link, { useLinkStatus } from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -8,11 +8,11 @@ import clsx from 'clsx';
 import {
   Bell, BookOpen, Building2, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsUpDown, ClipboardList, FolderKanban,
   GraduationCap, Home, Inbox, LayoutGrid, LifeBuoy, LineChart, Loader2, LogOut, Megaphone, Menu, MessageCircleQuestion,
-  MessagesSquare, Search, Settings, ShieldCheck, Swords, Target, Trophy, UserPlus, Users, Wrench, X, Library, ListChecks,
+  MessagesSquare, PanelLeftClose, PanelLeftOpen, Search, Settings, ShieldCheck, Swords, Target, Trophy, UserPlus, Users, Wrench, X, Library, ListChecks,
 } from 'lucide-react';
 import type { NavGroup, NavIcon, NavItem } from '@/server/nav';
 import type { Workspace } from '@/server/authz';
-import { Logo } from './brand';
+import { Logo, Mark } from './brand';
 import { logoutAction, changeLanguageAction, markNotificationsReadAction } from '@/app/actions/auth';
 import type { Language } from '@/lib/interface-language';
 
@@ -49,6 +49,22 @@ function Initials({ name, url, size = 32 }: { name: string; url: string | null; 
   return <span aria-hidden className="grid shrink-0 place-items-center rounded-full bg-mint font-display text-xs font-semibold text-forest-deep" style={{ width: size, height: size }}>{initials || '•'}</span>;
 }
 
+// ───────────── Sidebar collapse: a per-device preference, kept in localStorage ─────────────
+const SIDEBAR_KEY = 'qauym.sidebar';
+const sidebarListeners = new Set<() => void>();
+const readCollapsed = () => { try { return localStorage.getItem(SIDEBAR_KEY) === 'collapsed'; } catch { return false; } };
+function setCollapsed(value: boolean) {
+  try { localStorage.setItem(SIDEBAR_KEY, value ? 'collapsed' : 'open'); } catch { /* private mode: keep it for this tab only */ }
+  sidebarListeners.forEach((l) => l());
+}
+function useSidebarCollapsed() {
+  return useSyncExternalStore(
+    (cb) => { sidebarListeners.add(cb); window.addEventListener('storage', cb); return () => { sidebarListeners.delete(cb); window.removeEventListener('storage', cb); }; },
+    readCollapsed,
+    () => false,
+  );
+}
+
 // ───────────── Popover: click outside or Esc closes, focus returns to the trigger ─────────────
 function usePopover() {
   const [open, setOpen] = useState(false);
@@ -77,12 +93,14 @@ function currentWorkspace(pathname: string, list: Workspace[]) {
   return list.filter((w) => w.href !== '/app' && isActive(pathname, w.href)).sort((a, b) => b.href.length - a.href.length)[0] ?? list[0];
 }
 
-function WorkspaceSwitcher({ list, pathname, onNavigate }: { list: Workspace[]; pathname: string; onNavigate?: () => void }) {
+function WorkspaceSwitcher({ list, pathname, onNavigate, compact = false }: { list: Workspace[]; pathname: string; onNavigate?: () => void; compact?: boolean }) {
   const { open, setOpen, ref: menuRef, trigger } = usePopover();
   const reduce = useReducedMotion();
   const id = useId();
   const current = currentWorkspace(pathname, list);
+  const mark = (current.label.match(/\p{L}/u)?.[0] ?? '•').toUpperCase();
   if (list.length < 2) {
+    if (compact) return <div className="mx-auto grid size-10 place-items-center rounded-lg border border-white/10 font-display text-sm font-semibold text-white" title={current.label} aria-label={current.label}>{mark}</div>;
     return (
       <div className="mx-3 px-3 py-2.5">
         <p className="truncate text-sm font-semibold text-white">{current.label}</p>
@@ -91,20 +109,26 @@ function WorkspaceSwitcher({ list, pathname, onNavigate }: { list: Workspace[]; 
     );
   }
   return (
-    <div className="relative mx-3">
+    <div className={clsx('relative', compact ? 'mx-auto w-10' : 'mx-3')}>
       <button ref={trigger} type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id}
-        aria-label={`Рабочая область: ${current.label}. Сменить`}
-        className="flex w-full items-center gap-3 rounded-lg border border-white/10 px-3 py-2.5 text-left transition-colors duration-150 hover:bg-white/8">
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-white">{current.label}</span>
-          <span className="block truncate text-xs text-[#9fbcab]">{current.hint}</span>
-        </span>
-        <ChevronsUpDown className="size-4 shrink-0 text-[#9fbcab]" aria-hidden />
+        aria-label={`Рабочая область: ${current.label}. Сменить`} title={compact ? current.label : undefined}
+        className={clsx('flex w-full items-center rounded-lg border border-white/10 text-left transition-colors duration-150 hover:bg-white/8',
+          compact ? 'size-10 justify-center font-display text-sm font-semibold text-white' : 'gap-3 px-3 py-2.5')}>
+        {compact ? mark : (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-white">{current.label}</span>
+              <span className="block truncate text-xs text-[#9fbcab]">{current.hint}</span>
+            </span>
+            <ChevronsUpDown className="size-4 shrink-0 text-[#9fbcab]" aria-hidden />
+          </>
+        )}
       </button>
       <AnimatePresence>
         {open ? (
           <motion.div ref={menuRef} id={id} {...menuMotion(reduce)} style={{ transformOrigin: 'top' }}
-            className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-xl border border-line bg-surface p-1.5 text-ink shadow-[var(--shadow-lift)]">
+            className={clsx('absolute z-50 overflow-hidden rounded-xl border border-line bg-surface p-1.5 text-ink shadow-[var(--shadow-lift)]',
+              compact ? 'left-full top-0 ml-2 w-64' : 'inset-x-0 top-full mt-1')}>
             <p className="px-2.5 pb-1 pt-1.5 text-xs font-semibold text-subtle">Рабочие области</p>
             <ul>
               {list.map((w) => (
@@ -128,13 +152,13 @@ function WorkspaceSwitcher({ list, pathname, onNavigate }: { list: Workspace[]; 
 }
 
 // ───────────── Sidebar navigation ─────────────
-function NavContent({ groups, pathname, onNavigate }: { groups: NavGroup[]; pathname: string; onNavigate?: () => void }) {
+function NavContent({ groups, pathname, onNavigate, compact = false }: { groups: NavGroup[]; pathname: string; onNavigate?: () => void; compact?: boolean }) {
   const active = activeHref(pathname, groups.flatMap((g) => g.items));
   return (
-    <nav aria-label="Разделы" className="flex-1 overflow-y-auto px-3 pb-4">
+    <nav aria-label="Разделы" className={clsx('flex-1 overflow-y-auto pb-4', compact ? 'px-2' : 'px-3')}>
       {groups.map((g) => (
-        <div key={g.label} className="mt-6 first:mt-4">
-          <div className="mb-1 px-3 text-xs font-semibold text-[#88a898]">{g.label}</div>
+        <div key={g.label} className={clsx('first:mt-4', compact ? 'mt-3 border-t border-white/10 pt-3 first:border-0 first:pt-0' : 'mt-6')}>
+          {compact ? <span className="sr-only">{g.label}</span> : <div className="mb-1 px-3 text-xs font-semibold text-[#88a898]">{g.label}</div>}
           <ul className="grid gap-px">
             {g.items.map((item) => {
               const Icon = ICONS[item.icon];
@@ -142,11 +166,12 @@ function NavContent({ groups, pathname, onNavigate }: { groups: NavGroup[]; path
               return (
                 <li key={item.href}>
                   <Link href={item.href} onClick={onNavigate} aria-current={on ? 'page' : undefined}
-                    className={clsx('group flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-150',
+                    title={compact ? item.label : undefined} aria-label={compact ? item.label : undefined}
+                    className={clsx('group flex min-h-10 items-center rounded-lg text-sm transition-colors duration-150',
+                      compact ? 'justify-center' : 'gap-3 px-3',
                       on ? 'bg-white/12 font-semibold text-white' : 'text-[#c9dad0] hover:bg-white/6 hover:text-white')}>
                     <Icon className={clsx('size-[18px] shrink-0', on ? 'text-mint' : 'text-[#88a898] group-hover:text-[#c9dad0]')} aria-hidden />
-                    <span className="truncate">{item.label}</span>
-                    <NavigationPending />
+                    {compact ? null : <><span className="truncate">{item.label}</span><NavigationPending /></>}
                   </Link>
                 </li>
               );
@@ -158,7 +183,7 @@ function NavContent({ groups, pathname, onNavigate }: { groups: NavGroup[]; path
   );
 }
 
-function UserMenu({ user, footer, language }: { user: ShellUser; footer: NavItem[]; language: Language }) {
+function UserMenu({ user, footer, language, compact = false }: { user: ShellUser; footer: NavItem[]; language: Language; compact?: boolean }) {
   const { open, setOpen, ref: menuRef, trigger } = usePopover();
   const reduce = useReducedMotion();
   const id = useId();
@@ -175,18 +200,24 @@ function UserMenu({ user, footer, language }: { user: ShellUser; footer: NavItem
   return (
     <div className="relative">
       <button ref={trigger} type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id}
-        className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors duration-150 hover:bg-white/8">
+        aria-label={compact ? `${user.name}, меню профиля` : undefined} title={compact ? user.name : undefined}
+        className={clsx('flex w-full items-center rounded-lg text-left transition-colors duration-150 hover:bg-white/8', compact ? 'justify-center py-2' : 'gap-3 px-2.5 py-2')}>
         <Initials name={user.name} url={user.avatarUrl} />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-white">{user.name}</span>
-          <span className="block truncate text-xs text-[#9fbcab]">{user.roles[0]}</span>
-        </span>
-        <ChevronDown className={clsx('size-4 shrink-0 text-[#9fbcab] transition-transform duration-200', open && 'rotate-180')} aria-hidden />
+        {compact ? null : (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-white">{user.name}</span>
+              <span className="block truncate text-xs text-[#9fbcab]">{user.roles[0]}</span>
+            </span>
+            <ChevronDown className={clsx('size-4 shrink-0 text-[#9fbcab] transition-transform duration-200', open && 'rotate-180')} aria-hidden />
+          </>
+        )}
       </button>
       <AnimatePresence>
         {open ? (
           <motion.div ref={menuRef} id={id} {...menuMotion(reduce, 'bottom')}
-            className="absolute inset-x-0 bottom-full z-50 mb-1 rounded-xl border border-line bg-surface p-1.5 text-ink shadow-[var(--shadow-lift)]">
+            className={clsx('absolute z-50 rounded-xl border border-line bg-surface p-1.5 text-ink shadow-[var(--shadow-lift)]',
+              compact ? 'bottom-0 left-full ml-2 w-64' : 'inset-x-0 bottom-full mb-1')}>
             {user.roles.length > 1 ? (
               <div className="border-b border-line px-2.5 pb-2 pt-1.5">
                 <p className="text-xs font-semibold text-subtle">Ваши роли</p>
@@ -423,6 +454,7 @@ export function AppShell({ groups, footer, mobile, user, unread, notifications, 
 }) {
   const pathname = usePathname();
   const [drawer, setDrawer] = useState(false);
+  const collapsed = useSidebarCollapsed();
   const reduce = useReducedMotion();
   const drawerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -432,6 +464,11 @@ export function AppShell({ groups, footer, mobile, user, unread, notifications, 
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'b') {
+        event.preventDefault();
+        setCollapsed(!readCollapsed());
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         if (palette.current?.open) palette.current.close();
@@ -469,14 +506,21 @@ export function AppShell({ groups, footer, mobile, user, unread, notifications, 
   const mobileActive = activeHref(pathname, mobile);
 
   return (
-    <div className="workspace-shell min-h-dvh lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
+    <div className={clsx('workspace-shell min-h-dvh lg:grid', collapsed ? 'lg:grid-cols-[72px_minmax(0,1fr)]' : 'lg:grid-cols-[264px_minmax(0,1fr)]')}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-forest focus:px-4 focus:py-2 focus:text-white">К содержанию</a>
 
       <aside className="workspace-sidebar on-dark sticky top-0 hidden h-dvh flex-col lg:flex" aria-label="Боковая панель">
-        <div className="px-6 pb-4 pt-5"><Link href="/app" aria-label="QAUYM, обзор"><Logo size="sm" tone="light" /></Link></div>
-        <WorkspaceSwitcher list={workspaces} pathname={pathname} />
-        <NavContent groups={groups} pathname={pathname} />
-        <div className="border-t border-white/10 p-3"><UserMenu user={user} footer={footer} language={language} /></div>
+        <div className={clsx('flex items-center pb-4 pt-5', collapsed ? 'flex-col gap-3 px-2' : 'justify-between px-6')}>
+          <Link href="/app" aria-label="QAUYM, обзор">{collapsed ? <Mark tone="light" className="size-8" /> : <Logo size="sm" tone="light" />}</Link>
+          <button type="button" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed} aria-label={collapsed ? 'Развернуть боковую панель (Ctrl B)' : 'Свернуть боковую панель (Ctrl B)'}
+            title={collapsed ? 'Развернуть (Ctrl B)' : 'Свернуть (Ctrl B)'}
+            className="grid size-9 shrink-0 place-items-center rounded-lg text-[#9fbcab] transition-colors duration-150 hover:bg-white/10 hover:text-white">
+            {collapsed ? <PanelLeftOpen className="size-[18px]" aria-hidden /> : <PanelLeftClose className="size-[18px]" aria-hidden />}
+          </button>
+        </div>
+        <WorkspaceSwitcher list={workspaces} pathname={pathname} compact={collapsed} />
+        <NavContent groups={groups} pathname={pathname} compact={collapsed} />
+        <div className={clsx('border-t border-white/10', collapsed ? 'p-2' : 'p-3')}><UserMenu user={user} footer={footer} language={language} compact={collapsed} /></div>
       </aside>
 
       <div className="min-w-0">

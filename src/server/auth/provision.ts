@@ -28,6 +28,11 @@ const clean = (s: string | null | undefined, max: number) => (s ?? '').replace(/
  */
 export async function provisionProfile(q: Queryable, id: VerifiedIdentity): Promise<ProvisionResult> {
   const email = id.verifiedEmail ? id.verifiedEmail.trim().toLowerCase() : null;
+  // The name leadership entered for a verified address is used only when the profile is first created.
+  const [named] = email
+    ? await q.query(`select invitee_name from invitations where lower(email) = $1 and invitee_name is not null
+                      and accepted_at is null and revoked_at is null and expires_at > now() order by created_at limit 1`, [email])
+    : [];
   let [p] = await q.query(`select * from profiles where auth_user_id = $1 for update`, [id.authUserId]);
   let created = false;
   if (!p && id.discordUserId) {
@@ -38,7 +43,7 @@ export async function provisionProfile(q: Queryable, id: VerifiedIdentity): Prom
        returning *`, [id.authUserId, id.discordUserId]);
   }
   if (!p) {
-    const name = clean(id.name, 80) || (email ? email.split('@')[0] : 'Участник');
+    const name = clean(named?.invitee_name, 80) || clean(id.name, 80) || (email ? email.split('@')[0] : 'Участник');
     [p] = await q.query(
       `insert into profiles (auth_user_id, display_name, avatar_url, email, discord_id, discord_user_id)
        values ($1, $2, $3, $4, $5, $5)

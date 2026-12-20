@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { cookies } from 'next/headers';
-import { ArrowUpRight, CalendarDays, ClipboardList, GraduationCap, ListChecks, Megaphone, Video } from 'lucide-react';
+import { ArrowUpRight, Building2, CalendarDays, ClipboardList, FolderKanban, GraduationCap, Library, ListChecks, Megaphone, Users, Video } from 'lucide-react';
 import { pageCtx } from '@/server/page';
 import { can, roleLabels } from '@/server/authz';
 import { myAssignments } from '@/server/domain/assignments';
@@ -11,6 +11,7 @@ import { practiceUsage } from '@/server/domain/practice';
 import { announcementsFor, attentionTasks, orgOverview } from '@/server/domain/organization';
 import { myTasks, TASK_STATUS } from '@/server/domain/departments';
 import { listPrograms } from '@/server/domain/programs';
+import { CommunityLinks } from '@/components/community-links';
 import { Avatar, EmptyState, ProgressBar, Section, Stat, Status, SubmissionBadge } from '@/components/ui';
 import { formatDate, formatDateTime, kzDayKey } from '@/lib/time';
 import { languageOf } from '@/lib/interface-language';
@@ -61,14 +62,34 @@ export default async function Dashboard() {
         ? { icon: CalendarDays, label: 'Ближайшее мероприятие', title: upcoming[0].title, meta: formatDateTime(upcoming[0].startsAt), href: upcoming[0].href, cta: 'Подробнее', external: null }
         : null;
 
+  const quick = [
+    ...(staff ? [{ href: '/app/tasks', label: 'Мои задачи', hint: tasks.length ? `Открыто: ${tasks.length}` : 'Открытых нет', icon: ListChecks }] : []),
+    ...(actor.departments[0] ? [{ href: `/app/departments/${actor.departments[0].slug}`, label: actor.departments[0].name, hint: actor.departments[0].role === 'head' ? 'Ваш департамент' : 'Ваша команда', icon: FolderKanban }] : []),
+    ...(leadership ? [{ href: '/app/org', label: 'Организация', hint: 'Департаменты и отчёты', icon: Building2 }] : []),
+    ...(leadership ? [{ href: '/app/org/people', label: 'Люди и роли', hint: 'Команда и доступы', icon: Users }] : []),
+    { href: '/app/programs', label: 'Программы', hint: openPrograms.length ? `Идёт набор: ${openPrograms.length}` : 'Подготовка и заявки', icon: Library },
+    { href: '/app/calendar', label: 'Мероприятия', hint: upcoming.length ? `Ближайших: ${upcoming.length}` : 'Календарь QAUYM', icon: CalendarDays },
+    { href: '/app/announcements', label: 'Объявления', hint: 'Новости команды', icon: Megaphone },
+  ].slice(0, 4);
+
   return (
     <div>
-      <header className="mb-8">
-        <p className="text-sm font-semibold text-calm">
-          {new Intl.DateTimeFormat(lang === 'kz' ? 'kk-KZ' : lang === 'en' ? 'en-GB' : 'ru-RU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Almaty' }).format(now)}
-        </p>
-        <h1 className="mt-1 text-[2rem] leading-[1.1] text-ink sm:text-display">{hello}, {first}</h1>
-        {roles.length ? <p className="mt-2 text-muted">{roles.join('; ')}</p> : null}
+      <header className="mb-8 flex items-center gap-4 sm:gap-5">
+        <Avatar name={actor.displayName} url={actor.avatarUrl} size={64} />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-calm">
+            {new Intl.DateTimeFormat(lang === 'kz' ? 'kk-KZ' : lang === 'en' ? 'en-GB' : 'ru-RU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Almaty' }).format(now)}
+          </p>
+          <h1 className="mt-0.5 text-[1.75rem] leading-[1.1] text-ink sm:text-display">{hello}, {first}</h1>
+          {roles.length ? (
+            <ul className="mt-2.5 flex flex-wrap gap-1.5" aria-label="Ваши роли">
+              {roles.map((r, i) => (
+                <li key={r} className={clsx('inline-flex min-h-7 items-center rounded-full px-3 text-sm font-semibold',
+                  i === 0 && staff ? 'bg-forest text-white' : 'bg-mist text-forest')}>{r}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
       </header>
 
       {focus ? (
@@ -84,6 +105,22 @@ export default async function Dashboard() {
           </div>
         </section>
       ) : null}
+
+      <Section title="Быстрый доступ">
+        <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {quick.map((q) => (
+            <li key={q.href}>
+              <Link href={q.href} className="card card-pad group flex h-full flex-col gap-3 transition-colors duration-150 hover:border-line-strong">
+                <span className="grid size-10 place-items-center rounded-lg bg-mist-soft text-forest transition-colors duration-150 group-hover:bg-mist"><q.icon className="size-5" aria-hidden /></span>
+                <span>
+                  <span className="block font-semibold text-ink">{q.label}</span>
+                  <span className="mt-0.5 block text-sm text-subtle">{q.hint}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Section>
 
       {org ? (
         <Section title="Организация сейчас" action={<Link href="/app/org" className="link text-sm">Подробнее</Link>}>
@@ -226,6 +263,10 @@ export default async function Dashboard() {
               </div>
             </Section>
           ) : null}
+
+          <Section title="Сообщество">
+            <CommunityLinks />
+          </Section>
 
           <Section title="Объявления" action={<Link href="/app/announcements" className="link text-sm">Все</Link>}>
             {news.length ? (

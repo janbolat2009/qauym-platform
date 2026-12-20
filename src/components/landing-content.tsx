@@ -155,6 +155,6 @@ export function LandingContent({signedIn,inviteUrl,initialLanguage}:{signedIn:bo
       <section id="faq" className={styles.wrap+' '+styles.section+' '+styles.faq}><h2 className={styles.sectionTitle}>{d.faqTitle}</h2><div className={styles.faqList}>{d.faq.map(([q,a])=><details key={q}><summary>{q}<ChevronDown size={20}/></summary><p>{a}</p></details>)}</div></section>
       <section className={styles.wrap}><div className={styles.cta}><div><h2>{d.cta}</h2><Link href={join} className="btn btn-mint btn-lg">{d.join}<ArrowRight size={19}/></Link></div><div aria-hidden="true"><Avatars large/></div></div></section>
     </main>
-    <footer className={styles.wrap+' '+styles.footer}><Logo size="sm"/><nav><a href="https://www.instagram.com/qauym_kz/" target="_blank" rel="noopener noreferrer">Instagram</a>{inviteUrl?<a href={inviteUrl} target="_blank" rel="noopener noreferrer">Discord</a>:null}<Link href="/privacy">{d.privacy}</Link><Link href="/terms">{d.terms}</Link></nav></footer>
+    <footer className={styles.wrap+' '+styles.footer}><Logo size="sm"/><nav><a href="https://instagram.com/qauym_kz" target="_blank" rel="noopener noreferrer">Instagram</a><a href="https://tiktok.com/@qauym.kz" target="_blank" rel="noopener noreferrer">TikTok</a>{inviteUrl?<a href={inviteUrl} target="_blank" rel="noopener noreferrer">Discord</a>:null}<Link href="/privacy">{d.privacy}</Link><Link href="/terms">{d.terms}</Link></nav></footer>
   </div>;
 }

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { actor, seededDb, newUser, podId, expectCode } from './helpers';
 import { TEST_PERSONAS as T } from './fixtures/seed';
-import { can, canManageDept, canManagePod, canViewDept, loadActor, platformRole, workspaces, homePath, type Actor } from '@/server/authz';
+import { can, canManageDept, canManagePod, canViewDept, loadActor, platformRole, roleLabels, workspaces, homePath, type Actor } from '@/server/authz';
 import { addMember, archivePod, assignMentor, createPod, participantDirectory, podOperationalAnalytics, removeMember, transferMember } from '@/server/domain/pods';
 import { createInvitation, grantOrgRole, revokeOrgRole, orgOverview, people } from '@/server/domain/organization';
 import { addDepartmentMember, createDepartmentTask, departmentOverview, deleteTask, getTask, updateTaskStatus } from '@/server/domain/departments';
@@ -123,6 +123,19 @@ describe('organisation roles and department boundaries', () => {
     expect(again.acceptedInvitations).toBe(0);
     const [{ n }] = await db.query(`select count(*)::int as n from profiles where auth_user_id = $1`, [authUserId]);
     expect(n).toBe(1);
+  });
+
+  it('a system invitation (no author) gives a named Head only to the verified address', async () => {
+    await db.query(
+      `insert into invitations (email, department_id, department_role, title, invitee_name)
+       values ('lead.events@example.test', (select id from departments where slug='events'), 'head', 'Head of Events', 'Тест Хэд')`);
+    const base = { authUserId: randomUUID(), name: 'Google Name', avatarUrl: null, discordUserId: null, membership: null };
+    const r = await db.tx((q) => provisionProfile(q, { ...base, verifiedEmail: 'Lead.Events@example.test' }));
+    expect(r.acceptedInvitations).toBe(1);
+    const actor = (await loadActor(db, r.profileId))!;
+    expect(actor.displayName).toBe('Тест Хэд');
+    expect(actor.departments.map((d) => `${d.slug}:${d.role}`)).toEqual(['events:head']);
+    expect(roleLabels(actor)).toContain('Head of Events');
   });
 
   it('organisation overview and people directory are for leadership only', async () => {

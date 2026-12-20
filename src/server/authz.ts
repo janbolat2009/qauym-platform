@@ -204,7 +204,7 @@ export const PLATFORM_ROLE_LABELS: Record<PlatformRole, string> = {
 export function roleLabels(a: Actor): string[] {
   const order: OrgRole[] = ['ceo', 'chief_of_staff', 'platform_admin', 'curator', 'support_agent'];
   const out = order.filter((r) => a.orgRoles.includes(r)).map((r) => ORG_ROLE_LABELS[r]);
-  for (const d of a.departments) out.push(`${DEPT_ROLE_LABELS[d.role]}, ${d.name}`);
+  for (const d of a.departments) out.push(d.role === 'head' ? `Head of ${d.name}` : `${DEPT_ROLE_LABELS[d.role]}, ${d.name}`);
   if (a.mentorPodIds.length) out.push('Mentor');
   if (a.memberPodIds.length || !out.length) out.push('Participant');
   return out;

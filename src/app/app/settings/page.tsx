@@ -117,7 +117,7 @@ export default async function SettingsPage() {
         </ActionForm>
       </Card>
       <form action={logoutAction} className="mt-6"><button className="btn btn-danger">Выйти из аккаунта</button></form>
-      <div className="mt-5 flex flex-wrap gap-4"><Link className="link" href="/privacy">Конфиденциальность</Link><Link className="link" href="/app/help">Поддержка</Link><a className="link" href="https://www.instagram.com/qauym_kz/">Instagram</a>{env.inviteUrl?<a className="link" href={env.inviteUrl}>Discord</a>:null}</div>
+      <div className="mt-5 flex flex-wrap gap-4"><Link className="link" href="/privacy">Конфиденциальность</Link><Link className="link" href="/app/help">Поддержка</Link><a className="link" href="https://instagram.com/qauym_kz">Instagram</a><a className="link" href="https://tiktok.com/@qauym.kz">TikTok</a>{env.inviteUrl?<a className="link" href={env.inviteUrl}>Discord</a>:null}</div>
     </div>
   );
 }
