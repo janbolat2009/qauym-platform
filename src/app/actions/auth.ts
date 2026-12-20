@@ -5,9 +5,12 @@ import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
 import { DEV_LOGIN_COOKIE, destroySession, devLoginEnabled, getAuthUser } from '@/server/auth/session';
-import { discordScopes, checkGuildMembership } from '@/server/auth/discord';
+import { discordScopes } from '@/server/auth/discord';
+import { completeSignIn } from '@/server/auth/complete';
+import { discordIdentity } from '@/server/auth/identity';
+import { authCallbackUrl, flowCookieName, flowCookieOptions, isFlowId } from '@/server/auth/flow';
 import { act, bool, str, type ActionResult } from '@/server/action';
-import { EXAMS } from '@/server/authz';
+import { EXAMS, homePath } from '@/server/authz';
 import { parse } from '@/server/validation';
 import { audit } from '@/server/platform';
 import { env, supabaseConfigured } from '@/server/env';
@@ -23,12 +26,15 @@ async function oauth(provider: 'discord' | 'google') {
   const { data, error } = await sb.auth.signInWithOAuth({
     provider,
     options: {
-      redirectTo: `${env.appUrl}/auth/callback`,
+      redirectTo: authCallbackUrl(),
       scopes: provider === 'discord' ? discordScopes() : undefined,
       skipBrowserRedirect: true,
     },
   });
   if (error || !data.url) redirect('/login?error=provider');
+  if (provider === 'discord' && isFlowId(data.flowId)) {
+    (await cookies()).set(flowCookieName(data.flowId), 'discord', flowCookieOptions());
+  }
   redirect(data.url);
 }
 
@@ -51,7 +57,7 @@ export async function signInWithEmailAction(_prev: ActionResult, fd: FormData): 
   const sb = await supabaseServer();
   const { error } = await sb.auth.signInWithOtp({
     email: parsed.data,
-    options: { emailRedirectTo: `${env.appUrl}/auth/callback`, shouldCreateUser: true },
+    options: { emailRedirectTo: authCallbackUrl(), shouldCreateUser: true },
   });
   if (error) return fail(error.status === 429 ? 'Слишком много писем. Попробуйте позже.' : 'Не удалось отправить письмо. Попробуйте ещё раз.');
   return { ok: true, message: 'Ссылка для входа отправлена. Откройте письмо на этом устройстве.', at: Date.now() };
@@ -73,19 +79,36 @@ export async function logoutAction() {
   redirect('/');
 }
 
-/** "Проверить снова" on /join: asks Discord again (bot token) or sends the person through Discord sign-in. */
+/** Attach a verified identity to the current Supabase account. */
+export async function linkDiscordAction() {
+  const user = await getAuthUser();
+  if (!user) redirect('/login');
+  if (discordIdentity(user)) redirect('/join');
+  if (!(await authSettings()).discord) redirect('/join?error=unavailable');
+  const sb = await supabaseServer();
+  const { data, error } = await sb.auth.linkIdentity({
+    provider: 'discord',
+    options: { redirectTo: authCallbackUrl(), scopes: discordScopes(), skipBrowserRedirect: true },
+  });
+  if (error || !data.url || !isFlowId(data.flowId)) redirect('/join?error=link');
+  (await cookies()).set(flowCookieName(data.flowId), `link:${user.id}`, flowCookieOptions());
+  redirect(data.url);
+}
+
+/** Recheck the linked identity. For OAuth-only setups, get a new Discord token. */
 export async function recheckAction() {
   const user = await getAuthUser();
   if (!user) redirect('/login');
-  const db = await getDb();
-  const [p] = await db.query(`select id, discord_user_id from profiles where auth_user_id = $1`, [user.id]);
-  if (!p) redirect('/auth/complete');
-  if (!p.discord_user_id || !env.discord.botToken) await oauth('discord');
-  const membership = await checkGuildMembership(p.discord_user_id);
-  await db.query(
-    `update profiles set discord_membership = $2, discord_membership_checked_at = now() where id = $1`, [p.id, membership]);
-  if (membership === 'member') redirect('/app');
-  redirect(membership === 'error' ? '/join?error=check' : '/join?checked=1');
+  if (!discordIdentity(user)) redirect('/join');
+  if (!env.discord.guildId) redirect('/join?error=check');
+  if (!env.discord.botToken) await oauth('discord');
+  let next: string;
+  try {
+    next = await completeSignIn(user);
+  } catch {
+    redirect('/join?error=check');
+  }
+  redirect(next === '/join' ? '/join?checked=1' : next);
 }
 
 const profileSchema = z.object({
@@ -110,7 +133,8 @@ export async function onboardingAction(_prev: ActionResult, fd: FormData): Promi
          onboarded_at=coalesce(onboarded_at, now()) where id=$1`,
       [actor.id, d.displayName, d.examTracks, d.goal, d.headline]);
     await audit(q, actor.id, 'profile.onboarding', { type: 'profile', id: actor.id }, {});
-  }, { redirectTo: () => '/app', revalidate: '/app' });
+    return homePath(actor);
+  }, { redirectTo: (path) => path, revalidate: '/app' });
 }
 
 const bioSchema = z.string().trim().max(1000, 'О себе: до 1000 символов');

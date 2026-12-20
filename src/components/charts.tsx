@@ -42,21 +42,19 @@ export function BarChart({ data, label, height = 140, className, unit = '' }: {
   );
 }
 
-export function Ring({ value, max, size = 88, label, sub }: { value: number; max: number; size?: number; label: string; sub?: string }) {
-  const pct = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
-  const r = 40;
-  const c = 2 * Math.PI * r;
+/** Keep the value inside the chart and render its label in the surrounding layout. */
+export function Ring({ value, max, label }: { value: number; max: number; label: string }) {
+  const fraction = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
   return (
-    <div className="relative grid place-items-center" style={{ width: size, height: size }} role="img" aria-label={`${label}: ${Math.round(pct * 100)}%`}>
-      <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90">
-        <circle cx="50" cy="50" r={r} fill="none" stroke="#eaf2ed" strokeWidth="10" />
-        <circle cx="50" cy="50" r={r} fill="none" stroke="#245945" strokeWidth="10" strokeLinecap="round"
-          strokeDasharray={c} strokeDashoffset={c * (1 - pct)} className="transition-[stroke-dashoffset] duration-700 ease-[var(--ease-soft)]" />
+    <div className="relative grid size-[5.5rem] shrink-0 place-items-center" role="img" aria-label={label}>
+      <svg viewBox="0 0 100 100" className="absolute inset-0 size-full -rotate-90" aria-hidden>
+        <circle cx="50" cy="50" r="42" fill="none" stroke="var(--color-mist-soft)" strokeWidth="8" />
+        {fraction > 0 && <circle cx="50" cy="50" r="42" fill="none" stroke="var(--color-forest)" strokeWidth="8"
+          strokeLinecap="round" pathLength="1" strokeDasharray="1" strokeDashoffset={1 - fraction} />}
       </svg>
-      <div className="text-center">
-        <div className="tabular font-display text-lg font-extrabold leading-none text-ink">{label}</div>
-        {sub ? <div className="mt-0.5 text-[0.65rem] text-subtle">{sub}</div> : null}
-      </div>
+      <span className="relative tabular font-display text-lg font-semibold text-ink" aria-hidden>
+        {max > 0 ? `${Math.round(fraction * 100)}%` : '—'}
+      </span>
     </div>
   );
 }

@@ -2,11 +2,17 @@ import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
 
+const supabaseOrigin = URL.canParse(process.env.NEXT_PUBLIC_SUPABASE_URL || '')
+  ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).origin
+  : null;
+const imageSources = ["'self'", "data:", "blob:", "https://cdn.discordapp.com", "https://lh3.googleusercontent.com",
+  "https://i.ytimg.com", ...(supabaseOrigin && /^https?:/.test(supabaseOrigin) ? [supabaseOrigin] : [])];
+
 const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://cdn.discordapp.com https://i.ytimg.com",
+  `img-src ${imageSources.join(" ")}`,
   "font-src 'self' data:",
   "connect-src 'self'",
   "frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://www.loom.com https://drive.google.com",

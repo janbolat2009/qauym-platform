@@ -7,6 +7,7 @@ import { devLoginEnabled, getSession } from '@/server/auth/session';
 import { authSettings } from '@/server/supabase/server';
 import { getDb } from '@/server/db/client';
 import { devLoginAction, signInWithDiscordAction, signInWithGoogleAction } from '@/app/actions/auth';
+import { SubmitButton } from '@/components/forms';
 import { EmailForm } from './email-form';
 
 export const metadata: Metadata = { title: 'Вход' };
@@ -39,12 +40,14 @@ function GoogleIcon() {
 }
 
 export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
-  const s = await getSession();
-  if (s.status === 'ok') redirect('/app');
-  if (s.status === 'no_profile') redirect('/auth/complete');
-  if (s.status === 'not_member') redirect('/join');
   const sp = await searchParams;
   const error = typeof sp.error === 'string' ? (ERRORS[sp.error] ?? ERRORS.server) : undefined;
+  if (!error) {
+    const s = await getSession();
+    if (s.status === 'ok') redirect('/app');
+    if (s.status === 'no_profile') redirect('/auth/complete');
+    if (s.status === 'not_member') redirect('/join');
+  }
   const methods = await authSettings();
   const any = methods.discord || methods.google || methods.email;
   const dev = devLoginEnabled()
@@ -66,12 +69,12 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
       <div className="grid gap-3">
         {methods.discord ? (
           <form action={signInWithDiscordAction}>
-            <button className="btn btn-lg btn-discord w-full"><DiscordIcon /> Войти через Discord</button>
+            <SubmitButton className="btn btn-lg btn-discord w-full" pendingLabel="Подключаем Discord…"><DiscordIcon /> Войти через Discord</SubmitButton>
           </form>
         ) : null}
         {methods.google ? (
           <form action={signInWithGoogleAction}>
-            <button className="btn btn-lg btn-secondary w-full"><GoogleIcon /> Войти через Google</button>
+            <SubmitButton className="btn btn-lg btn-secondary w-full" pendingLabel="Подключаем Google…"><GoogleIcon /> Войти через Google</SubmitButton>
           </form>
         ) : null}
         {methods.email ? (
@@ -83,7 +86,7 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
         {!any ? (
           <p className="flex items-start gap-2 rounded-2xl border border-line bg-surface px-4 py-3 text-sm text-muted">
             <Info className="mt-0.5 size-4 shrink-0 text-forest" aria-hidden />
-            Вход ещё не настроен: администратору нужно включить провайдер Discord в Supabase Auth.
+            Вход ещё не настроен. Обратитесь к администратору QAUYM.
           </p>
         ) : null}
       </div>
@@ -98,7 +101,7 @@ export default async function LoginPage({ searchParams }: PageProps<'/login'>) {
       </p>
 
       {dev.length ? (
-        <section className="mt-10 rounded-[var(--radius-card)] border border-dashed border-line p-5" aria-labelledby="dev-title">
+        <section className="mt-10 rounded-[var(--radius-card)] border border-line p-5" aria-labelledby="dev-title">
           <h2 id="dev-title" className="text-base text-ink">Локальная разработка</h2>
           <p className="mb-3 mt-1 text-sm text-muted">Тестовые профили встроенной базы. На сервере этот блок не существует.</p>
           <ul className="grid gap-2">

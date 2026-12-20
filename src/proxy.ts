@@ -13,10 +13,11 @@ export async function proxy(request: NextRequest) {
   const supabase = createServerClient(url, key, {
     cookies: {
       getAll: () => request.cookies.getAll(),
-      setAll: (list) => {
+      setAll: (list, headers) => {
         list.forEach(({ name, value }) => request.cookies.set(name, value));
         response = NextResponse.next({ request });
         list.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
       },
     },
   });
@@ -25,5 +26,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/app/:path*', '/onboarding', '/login', '/join', '/auth/complete'],
+  matcher: ['/app/:path*', '/onboarding', '/login', '/join', '/auth/complete', '/api/search', '/api/chat/:path*', '/api/ops/banks/:path*'],
 };

@@ -7,8 +7,8 @@ Study Pods для подготовки к SAT, IELTS, AP и NUET: поды с м
 ## Быстрый старт (локально, без внешних сервисов)
 
 ```bash
-npm install
-cp .env.example .env.local   # DATABASE_URL пустой, QAUYM_DEV_LOGIN=true
+npm ci
+cp -n .env.example .env.local # установите QAUYM_DEV_LOGIN=true в .env.local
 npm run db:seed              # тестовая фикстура в локальную PGlite (./.pglite)
 npm run dev
 ```
@@ -29,15 +29,22 @@ npm run dev
 
 ## Production
 
-1. Supabase-проект, схема `qauym`, роль `qauym_app` (владелец схемы). `DATABASE_URL` — session pooler `:5432`. Миграции ничего не удаляют; применённые записаны в `qauym_meta.applied_migrations`.
-2. Supabase Auth: включить провайдер Discord (Client ID/Secret из Discord Developer Portal). Site URL = `APP_URL`, Redirect URL = `https://<домен>/auth/callback`.
-3. Переменные окружения (см. `.env.example`): `DATABASE_URL`, `APP_URL`, `SESSION_SECRET`, `CRON_SECRET`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Опционально: `DISCORD_GUILD_ID` + `DISCORD_BOT_TOKEN` + `REQUIRE_DISCORD_MEMBERSHIP`, `BRAVE_SEARCH_API_KEY`, `BOOTSTRAP_ADMIN_EMAILS`.
-4. Первый Platform Administrator появляется только по подтверждённому email из `BOOTSTRAP_ADMIN_EMAILS`. Остальные роли назначают CEO и Admin через «Люди и роли» и «Приглашения»; приглашение действует только для подтверждённого email. Участник не может выбрать роль сам.
-5. Членство в Discord проверяет сервер (бот или токен пользователя); сам факт входа через Discord членством не считается.
-6. Storage: бакет `avatars` (публичный, JPEG до 2 МБ, запись только в свою папку `auth.uid()/`) создаётся скриптом `db/storage.sql`.
-7. Деплой на Vercel из `main`. `vercel.json` запускает `/api/cron/jobs` раз в сутки.
+### База данных и Vercel
 
-Service-role ключ Supabase не используется нигде. Секреты только на сервере.
+1. Подключите Supabase Postgres через session pooler на порту `5432`. Укажите `DATABASE_URL` для роли-владельца схемы `qauym` (в существующей установке это `qauym_app`). Она должна иметь право `SET ROLE qauym_user`. Приложение использует `qauym_user` для запросов с RLS. Держите схему `qauym` вне списка **Exposed schemas** Supabase Data API.
+2. В Vercel выберите `main` как Production Branch и используйте команду сборки из `vercel.json`. После успешной компиляции production-деплой запускает `npm run db:prepare` с `DATABASE_URL` проекта до публикации. Preview-деплои выполняют только сборку. Ручной запуск доступен через `npm run db:migrate` для проверки адреса и `npm run db:migrate -- --yes` для применения к базе, заданной в окружении. Миграция `0015_discord_membership.sql` привязывает проверку к серверу Discord, а `0016_qa_read_policies.sql` ограничивает чтение обсуждений и ответов.
+3. В **Vercel → Project Settings → Environment Variables** для Production настройте `APP_URL=https://qauym-platform.vercel.app`, `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `DISCORD_GUILD_ID`, `DISCORD_BOT_TOKEN`, `DISCORD_INVITE_URL` и `REQUIRE_DISCORD_MEMBERSHIP=true`. Остальные переменные описаны в [.env.example](.env.example). Укажите отдельный случайный `CRON_SECRET` для `/api/cron/jobs`. У внешних интеграций свои переменные, например `SESSION_SECRET` для Telegram. Пересоберите и разверните приложение после изменения конфигурации Vercel.
+4. Для загрузки аватаров выполните [db/storage.sql](db/storage.sql) в SQL Editor нужного Supabase-проекта. В бакете `avatars` файлы доступны по публичному URL, а писать и удалять может только владелец своей папки `auth.uid()`. Service-role ключ приложению не нужен.
+
+Production использует Supabase. Локальный сценарий работает на PGlite с вымышленными профилями и без внешних сервисов. `npm run build` компилируется без доступа к Google Fonts: Onest и Montserrat поставляются вместе с npm-зависимостями.
+
+### Google и Discord через Supabase Auth
+
+1. В **Supabase → Authentication → URL Configuration** задайте **Site URL** `https://qauym-platform.vercel.app` и внесите `https://qauym-platform.vercel.app/auth/callback` в **Redirect URLs**. Для локальной OAuth-проверки добавьте `http://localhost:3000/auth/callback` и используйте `APP_URL=http://localhost:3000`. Включите **Allow manual linking** в настройках Auth. Код использует тот же callback для входа и привязки.
+2. В **Discord Developer Portal → Applications → OAuth2** добавьте Redirect URI `https://<project-ref>.supabase.co/auth/v1/callback` (используйте точный Callback URL из карточки Discord в Supabase). В **Supabase → Authentication → Sign In / Providers → Discord** включите провайдер и внесите Client ID и Client Secret из Discord. Установите бота в официальный Discord-сервер с областью `bot`. Скопируйте ID сервера и сохраните токен бота в серверных переменных Vercel. Для обычного входа приложение запрашивает `identify email`. При локальной проверке без токена бота используется `guilds.members.read`. После истечения проверки потребуется снова подтвердить Discord через OAuth.
+3. В **Google Cloud Console → Google Auth Platform** настройте Branding и Audience. Для внешнего приложения в режиме Testing добавьте тестовые аккаунты. В **Clients** создайте OAuth Client типа **Web application** и внесите `https://<project-ref>.supabase.co/auth/v1/callback` в **Authorized redirect URIs** (точное значение показано в карточке Google в Supabase). В **Supabase → Authentication → Sign In / Providers → Google** включите провайдер с этим Client ID и Client Secret. OAuth Client Secrets обоих провайдеров хранятся в Supabase.
+4. Проверьте вход существующего участника через Discord и нового пользователя через Google. Для Google-аккаунта без Discord сначала откроется `/join`. Кнопка «Привязать Discord» добавит подтверждённую identity к этому же Supabase-аккаунту. Пользователь вне сервера остаётся на `/join`, может вступить и нажать «Проверить снова». Подтверждённое членство сохраняется до пяти минут для конкретных аккаунта и сервера. После истечения проверка проводится повторно. При ошибке Discord повторная проверка доступна на `/join`.
+5. Для первого Platform Administrator укажите его подтверждённый OAuth email в `BOOTSTRAP_ADMIN_EMAILS`. После входа и проверки членства удалите значение из окружения. Для команды используйте **Приглашения**, например назначьте подтверждённому email роль Head в **Mass Media**. Приглашение применяется один раз, после первого подходящего входа. Обычный участник получает кабинет ученика. Назначения и отзыв управляются через **Люди и роли**, сохраняются в аудите и учитываются при следующей серверной проверке. Отзыв bootstrap-роли сохраняется при повторном входе.
 
 ## Документы
 

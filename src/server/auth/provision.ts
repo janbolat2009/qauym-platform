@@ -35,7 +35,7 @@ export async function provisionProfile(q: Queryable, id: VerifiedIdentity): Prom
     [p] = await q.query(
       `update profiles set auth_user_id = $1 where id = (
          select id from profiles where discord_id = $2 and auth_user_id is null and not is_demo limit 1)
-       returning *`, [id.authUserId, id.discordUserId]);
+       and auth_user_id is null returning *`, [id.authUserId, id.discordUserId]);
   }
   if (!p) {
     const name = clean(id.name, 80) || (email ? email.split('@')[0] : 'Участник');
@@ -54,19 +54,24 @@ export async function provisionProfile(q: Queryable, id: VerifiedIdentity): Prom
     const [taken] = await q.query(`select id from profiles where lower(email) = $1 and id <> $2`, [email, p.id]);
     if (!taken) await q.query(`update profiles set email = $2 where id = $1`, [p.id, email]);
   }
-  if (id.discordUserId && p.discord_user_id !== id.discordUserId) {
-    await q.query(`update profiles set discord_user_id = $2, discord_id = coalesce(discord_id, $2) where id = $1`, [p.id, id.discordUserId]);
+  if (p.discord_user_id !== id.discordUserId) {
+    await q.query(
+      `update profiles set discord_user_id = $2, discord_membership = 'unknown',
+         discord_membership_checked_at = null, discord_membership_guild_id = null where id = $1`,
+      [p.id, id.discordUserId]);
   }
   if (!p.avatar_url && id.avatarUrl) await q.query(`update profiles set avatar_url = $2 where id = $1`, [p.id, id.avatarUrl]);
   if (id.membership) {
     await q.query(
-      `update profiles set discord_membership = $2, discord_membership_checked_at = now() where id = $1`,
-      [p.id, id.membership]);
+      `update profiles set discord_membership = $2, discord_membership_checked_at = now(),
+         discord_membership_guild_id = $3 where id = $1`,
+      [p.id, id.membership, env.discord.guildId]);
   }
   await q.query(`update profiles set last_seen_at = now() where id = $1`, [p.id]);
 
-  const acceptedInvitations = email ? await applyInvitations(q, p.id, email) : 0;
-  if (email && env.bootstrapAdminEmails.includes(email)) await bootstrapAdmin(q, p.id, email);
+  const eligibleEmail = !env.discord.requireMembership || id.membership === 'member' ? email : null;
+  const acceptedInvitations = eligibleEmail ? await applyInvitations(q, p.id, eligibleEmail) : 0;
+  if (eligibleEmail && env.bootstrapAdminEmails.includes(eligibleEmail)) await bootstrapAdmin(q, p.id);
   await audit(q, p.id, 'auth.sign_in', { type: 'profile', id: p.id }, { created, invitations: acceptedInvitations });
   return { profileId: p.id, created, onboarded: Boolean(p.onboarded_at), acceptedInvitations };
 }
@@ -76,6 +81,10 @@ export async function applyInvitations(q: Queryable, profileId: string, verified
   const invites = await q.query(
     `select * from invitations where lower(email) = lower($1) and accepted_at is null and revoked_at is null
        and expires_at > now() order by created_at for update`, [verifiedEmail]);
+  const departments = [...new Set(invites.flatMap((invite) => invite.department_id ? [invite.department_id] : []))];
+  if (departments.length) {
+    await q.query(`select id from departments where id = any($1::uuid[]) order by id for update`, [departments]);
+  }
   for (const inv of invites) {
     if (inv.org_role) {
       const granted = await q.query(
@@ -94,9 +103,13 @@ export async function applyInvitations(q: Queryable, profileId: string, verified
         if (current) await q.query(`update department_memberships set ended_at = now() where id = $1`, [current.id]);
         if (inv.department_role === 'head') {
           // The invitation was issued by CEO / Platform admin; the previous Head stays as a member.
-          await q.query(
-            `update department_memberships set role = 'staff' where department_id = $1 and role = 'head' and ended_at is null`,
-            [inv.department_id]);
+          const demoted = await q.query<{ user_id: string }>(
+            `update department_memberships set role = 'staff'
+              where department_id = $1 and role = 'head' and ended_at is null returning user_id`, [inv.department_id]);
+          for (const previous of demoted) {
+            await audit(q, inv.invited_by, 'department.member.set', { type: 'department', id: inv.department_id },
+              { userId: previous.user_id, role: 'staff', via: 'invitation', invitationId: inv.id });
+          }
         }
         await q.query(
           `insert into department_memberships (department_id, user_id, role, title, granted_by) values ($1, $2, $3, $4, $5)`,
@@ -111,9 +124,11 @@ export async function applyInvitations(q: Queryable, profileId: string, verified
   return invites.length;
 }
 
-async function bootstrapAdmin(q: Queryable, profileId: string, email: string) {
+async function bootstrapAdmin(q: Queryable, profileId: string) {
   const r = await q.query(
-    `insert into organization_role_assignments (user_id, role, note) values ($1, 'platform_admin', 'BOOTSTRAP_ADMIN_EMAILS')
+    `insert into organization_role_assignments (user_id, role, note)
+     select $1, 'platform_admin', 'BOOTSTRAP_ADMIN_EMAILS'
+     where not exists (select 1 from organization_role_assignments where user_id = $1 and role = 'platform_admin')
      on conflict (user_id, role) where revoked_at is null do nothing returning id`, [profileId]);
-  if (r.length) await audit(q, null, 'role.bootstrap', { type: 'profile', id: profileId }, { role: 'platform_admin', email });
+  if (r.length) await audit(q, null, 'role.bootstrap', { type: 'profile', id: profileId }, { role: 'platform_admin' });
 }

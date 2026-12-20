@@ -158,7 +158,9 @@ export async function createThread(q: Queryable, a: Actor, input: z.input<typeof
 }
 
 export async function answerThread(q: Queryable, a: Actor, threadId: string, body: string) {
-  await getThread(q, a, threadId);
+  await q.query(`select id from qa_threads where id=$1 for update`, [threadId]);
+  const { thread } = await getThread(q, a, threadId);
+  if (thread.hidden_at) throw notFound('Вопрос не найден');
   const b = parse(text(1, 6000, 'Ответ'), body);
   await rateLimit(q, 'qa', a.id, 30, 3600);
   await q.query(`insert into qa_answers (thread_id, author_id, body) values ($1,$2,$3)`, [threadId, a.id, b]);
@@ -166,25 +168,40 @@ export async function answerThread(q: Queryable, a: Actor, threadId: string, bod
 
 export async function editOwn(q: Queryable, a: Actor, kind: 'thread' | 'answer', id: string, body: string) {
   const b = parse(text(1, 6000, 'Текст'), body);
+  if (kind === 'answer') {
+    const [answer] = await q.query(`select thread_id from qa_answers where id=$1 and author_id=$2`, [id, a.id]);
+    if (!answer) throw forbidden('Редактировать можно только свой текст');
+    const { thread } = await getThread(q, a, answer.thread_id);
+    if (thread.hidden_at) throw notFound('Вопрос не найден');
+  } else {
+    await getThread(q, a, id);
+  }
   const table = kind === 'thread' ? 'qa_threads' : 'qa_answers';
   const r = await q.query(`update ${table} set body=$3, edited_at=now() where id=$1 and author_id=$2 and hidden_at is null returning id`, [id, a.id, b]);
   if (!r.length) throw forbidden('Редактировать можно только свой текст');
 }
 
 export async function acceptAnswer(q: Queryable, a: Actor, threadId: string, answerId: string) {
+  // Serialize with moderation of this discussion so a hidden answer can't become the solution.
+  await q.query(`select id from qa_threads where id=$1 for update`, [threadId]);
   const { thread, canAccept } = await getThread(q, a, threadId);
-  if (!canAccept) throw forbidden();
-  const [ans] = await q.query(`select 1 from qa_answers where id=$1 and thread_id=$2`, [answerId, threadId]);
+  if (!canAccept || thread.hidden_at) throw forbidden();
+  const [ans] = await q.query(`select 1 from qa_answers where id=$1 and thread_id=$2 and hidden_at is null`, [answerId, threadId]);
   if (!ans) throw invalid('Ответ не найден');
   await q.query(`update qa_threads set status='solved', accepted_answer_id=$2 where id=$1`, [thread.id, answerId]);
 }
 
 export async function hideQa(q: Queryable, a: Actor, kind: 'thread' | 'answer', id: string, reason: string) {
   const [t] = kind === 'thread'
-    ? await q.query(`select pod_id from qa_threads where id=$1`, [id])
-    : await q.query(`select t.pod_id from qa_answers x join qa_threads t on t.id=x.thread_id where x.id=$1`, [id]);
+    ? await q.query(`select id, pod_id from qa_threads where id=$1 for update`, [id])
+    : await q.query(`select t.id, t.pod_id from qa_answers x join qa_threads t on t.id=x.thread_id where x.id=$1 for update of t`, [id]);
   if (!t) throw notFound();
   if (!(isOps(a) || (t.pod_id && canManagePod(a, t.pod_id)))) throw forbidden();
-  await q.query(`update ${kind === 'thread' ? 'qa_threads' : 'qa_answers'} set hidden_at=now(), hidden_by=$2 where id=$1`, [id, a.id]);
+  const hidden = await q.query(
+    `update ${kind === 'thread' ? 'qa_threads' : 'qa_answers'} set hidden_at=now(), hidden_by=$2 where id=$1 and hidden_at is null returning id`, [id, a.id]);
+  if (!hidden.length) return;
+  if (kind === 'answer') {
+    await q.query(`update qa_threads set accepted_answer_id=null, status='open' where id=$1 and accepted_answer_id=$2`, [t.id, id]);
+  }
   await audit(q, a.id, 'qa.hide', { type: kind, id }, { reason });
 }

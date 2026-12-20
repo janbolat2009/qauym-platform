@@ -1,8 +1,13 @@
 import 'server-only';
+import { cache } from 'react';
+import { cookies } from 'next/headers';
+import { languageOf } from '@/lib/interface-language';
 import { notFound } from 'next/navigation';
 import { requireActor } from './auth/session';
 import { getDb } from './db/client';
 import { AppError } from './errors';
+
+export const requestLanguage = cache(async () => languageOf((await cookies()).get('kaum_language')?.value));
 
 /** Page context: authenticated, onboarded actor + database. */
 export async function pageCtx() {

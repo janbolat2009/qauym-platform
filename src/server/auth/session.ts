@@ -7,13 +7,15 @@ import { getDb } from '../db/client';
 import { env, supabaseConfigured } from '../env';
 import { loadActor, type Actor } from '../authz';
 import { AppError } from '../errors';
+import { checkGuildMembership, hasFreshMembership, type MembershipBlock, type StoredMembership } from './discord';
+import { discordIdentity } from './identity';
 import { supabaseServer } from '../supabase/server';
 
 export type SessionState =
   | { status: 'anonymous' }
   | { status: 'no_profile'; authUserId: string }
   | { status: 'ok'; userId: string }
-  | { status: 'not_member'; userId: string };
+  | { status: 'not_member'; reason: MembershipBlock };
 
 /** Local development only: sign in as a fixture profile of the embedded PGlite database. */
 export const DEV_LOGIN_COOKIE = 'qauym_dev_user';
@@ -33,20 +35,41 @@ export const getAuthUser = cache(async (): Promise<User | null> => {
 });
 
 async function readSession(): Promise<SessionState> {
-  const db = await getDb();
   if (devLoginEnabled()) {
     const dev = (await cookies()).get(DEV_LOGIN_COOKIE)?.value;
     if (dev && /^[0-9a-f-]{36}$/i.test(dev)) {
-      const [p] = await db.query(`select id from profiles where id = $1`, [dev]);
+      const [p] = await (await getDb()).query(`select id from profiles where id = $1`, [dev]);
       if (p) return { status: 'ok', userId: p.id };
     }
   }
   const user = await getAuthUser();
   if (!user) return { status: 'anonymous' };
-  const [p] = await db.query(
-    `select id, discord_membership from profiles where auth_user_id = $1 and not is_demo`, [user.id]);
+  const discordUserId = discordIdentity(user);
+  if (env.discord.requireMembership && !discordUserId) return { status: 'not_member', reason: 'link' };
+  const db = await getDb();
+  const [p] = await db.query<StoredMembership & { id: string }>(
+    `select id, discord_user_id, discord_membership, discord_membership_guild_id, discord_membership_checked_at::text
+       from profiles where auth_user_id = $1 and not is_demo`, [user.id]);
   if (!p) return { status: 'no_profile', authUserId: user.id };
-  if (env.discord.requireMembership && p.discord_membership !== 'member') return { status: 'not_member', userId: p.id };
+  if (env.discord.requireMembership && discordUserId) {
+    const denied = (reason: MembershipBlock) => ({ status: 'not_member' as const, reason });
+    const { guildId, botToken } = env.discord;
+    if (!guildId) return denied('check');
+    if (p.discord_user_id !== discordUserId) return denied(botToken ? 'check' : 'reconnect');
+    if (!hasFreshMembership(p, discordUserId, guildId)) {
+      const sameGuild = p.discord_membership_guild_id === guildId;
+      if (sameGuild && p.discord_membership === 'not_member') return denied('not_member');
+      if (!botToken) return denied('reconnect');
+      if (sameGuild && p.discord_membership === 'error') return denied('check');
+      const membership = await checkGuildMembership(discordUserId);
+      const [updated] = await db.query(
+        `update profiles set discord_membership = $2, discord_membership_checked_at = now(), discord_membership_guild_id = $3
+         where id = $1 and discord_user_id = $4 and discord_membership_checked_at is not distinct from $5::timestamptz
+         returning id`, [p.id, membership, guildId, discordUserId, p.discord_membership_checked_at]);
+      if (!updated || membership === 'error') return denied('check');
+      if (membership !== 'member') return denied('not_member');
+    }
+  }
   return { status: 'ok', userId: p.id };
 }
 
@@ -85,7 +108,7 @@ export async function destroySession() {
   if (!supabaseConfigured()) return;
   try {
     const sb = await supabaseServer();
-    await sb.auth.signOut();
+    await sb.auth.signOut({ scope: 'local' });
   } catch {
     // The cookies are cleared by signOut; a network error leaves only an already-invalid token.
   }
