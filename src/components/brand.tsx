@@ -10,11 +10,13 @@ const LATTICE =
 export function Mark({ className, tone = 'brand', title }: { className?: string; tone?: 'brand' | 'light'; title?: string }) {
   const ring = tone === 'light' ? '#faf9f5' : '#101a16';
   const lattice = tone === 'light' ? '#a6d7b5' : '#2f7a55';
+  // the brand ring follows --mark-ring so it turns white on the dark theme
+  const ringStyle = tone === 'light' ? undefined : { stroke: 'var(--mark-ring, #101a16)' };
   return (
     <svg viewBox="4 6 52 54" className={className} role={title ? 'img' : undefined} aria-hidden={title ? undefined : true} aria-label={title}>
       <g fill="none" strokeLinecap="round">
-        <circle cx="28" cy="30" r="20.5" stroke={ring} strokeWidth="5" />
-        <path d="M48.5 30v24" stroke={ring} strokeWidth="5" />
+        <circle cx="28" cy="30" r="20.5" stroke={ring} strokeWidth="5" style={ringStyle} />
+        <path d="M48.5 30v24" stroke={ring} strokeWidth="5" style={ringStyle} />
         <circle cx="28" cy="30" r="14.6" stroke={lattice} strokeWidth="2.2" />
         <circle cx="28" cy="30" r="3.6" stroke={lattice} strokeWidth="2.2" />
         <path d={LATTICE} stroke={lattice} strokeWidth="2.2" />
@@ -31,7 +33,7 @@ export function Logo({ className, tone = 'brand', size = 'md' }: { className?: s
         className={clsx(
           'font-display font-extrabold tracking-[0.08em] leading-none',
           size === 'sm' ? 'text-lg' : size === 'lg' ? 'text-3xl' : 'text-[1.35rem]',
-          tone === 'light' ? 'text-ivory' : 'text-forest',
+          tone === 'light' ? 'logo-word-light' : 'logo-word',
         )}
       >
         QAUYM

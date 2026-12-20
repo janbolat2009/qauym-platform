@@ -35,7 +35,6 @@ export function ThemeToggle({ language, className }: { language: Language; class
   return (
     <button type="button" role="switch" aria-checked={dark} aria-label={label} title={label}
       onClick={() => applyTheme(dark ? 'light' : 'dark')} className={`theme-switch ${className ?? ''}`}>
-      <span className="theme-stars" aria-hidden><i /><i /><i /></span>
       <span className="theme-knob" aria-hidden>
         <Sun className="theme-sun size-4" strokeWidth={2.2} />
         <Moon className="theme-moon size-4" strokeWidth={2.2} />
