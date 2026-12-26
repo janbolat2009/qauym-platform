@@ -26,7 +26,9 @@ export async function runTelegram(db: Database, deadline: number): Promise<numbe
 }
 
 const state = globalThis as typeof globalThis & { qauymTelegramTimer?: ReturnType<typeof setInterval> };
+/** Long-running servers only. On Vercel the minute cron does this: a frozen timer would hold database connections. */
 export function startTelegramRuntime() {
+  if (process.env.VERCEL) return;
   if (!telegramEnabled() || state.qauymTelegramTimer) return;
   let running = false;
   const tick = async () => {

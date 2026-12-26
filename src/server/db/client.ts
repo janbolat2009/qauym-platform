@@ -122,6 +122,14 @@ function createPostgres(url: string): Database {
   };
 }
 
+/**
+ * Vercel freezes instances between requests, and a frozen instance keeps its connections. In session
+ * mode five of them occupy the whole Supabase pool, so requests use the transaction pooler on the same
+ * host: a connection is taken only for the duration of a query or transaction. Migrations keep the original URL.
+ */
+export const serverlessDatabaseUrl = (url: string) =>
+  url.replace(/(\.pooler\.supabase\.com)(?::5432)?(?=[/?]|$)/, '$1:6543');
+
 const g = globalThis as unknown as { __qauymDb?: Promise<Database> };
 
 export async function createDatabase(opts: { url?: string; pgliteDir?: string } = {}): Promise<Database> {
@@ -133,7 +141,7 @@ export async function createDatabase(opts: { url?: string; pgliteDir?: string } 
 export function getDb(): Promise<Database> {
   if (!g.__qauymDb) {
     g.__qauymDb = (async () => {
-      if (env.databaseUrl) return createPostgres(env.databaseUrl);
+      if (env.databaseUrl) return createPostgres(process.env.VERCEL ? serverlessDatabaseUrl(env.databaseUrl) : env.databaseUrl);
       // Hosted deployments always use the real database. PGlite is for local development only.
       if (process.env.VERCEL || process.env.NODE_ENV === 'production') {
         throw new Error('DATABASE_URL is required in production');
