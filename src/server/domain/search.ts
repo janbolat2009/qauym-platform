@@ -1,6 +1,6 @@
 import 'server-only';
 import type { Queryable } from '../db/client';
-import { can, canViewDept, type Actor } from '../authz';
+import { can, canViewCore, canViewDept, type Actor } from '../authz';
 import { env } from '../env';
 
 /*
@@ -28,8 +28,9 @@ export async function searchInternal(q: Queryable, a: Actor, raw: string, perTyp
               where e.title ilike $1 and e.status = 'scheduled' and e.starts_at > now() - interval '30 days'
                 and (e.audience = 'all' or (e.audience = 'exam' and e.exam = any($2::text[]))
                      or (e.audience = 'pod' and e.pod_id = any($3::uuid[]))
-                     or (e.audience = 'department' and (e.department_id = any($4::uuid[]) or $5)))
-              order by e.starts_at limit $6`, [t, a.examTracks, podIds, deptIds, allDepts, perType]),
+                     or (e.audience = 'department' and (e.department_id = any($4::uuid[]) or $5))
+                     or (e.audience = 'core' and $7))
+              order by e.starts_at limit $6`, [t, a.examTracks, podIds, deptIds, allDepts, perType, canViewCore(a)]),
     q.query(`select slug, name, description from departments where archived_at is null and (name ilike $1 or description ilike $1) order by sort_order`, [t]),
     q.query(`select r.id, r.title, r.url, d.slug, d.name as dept from resources r join departments d on d.id = r.department_id
               where (r.title ilike $1 or r.description ilike $1) and (r.department_id = any($2::uuid[]) or $3)

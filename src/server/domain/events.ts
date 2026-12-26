@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import type { Queryable } from '../db/client';
-import { assertCan, assertCanManagePod, can, canManagePod, canViewPod, isOps, type Actor } from '../authz';
+import { assertCan, assertCanManageCore, assertCanManagePod, can, canManageCore, canManagePod, canViewCore, canViewPod, isOps, type Actor } from '../authz';
 import { forbidden, invalid, notFound } from '../errors';
-import { audit, cancelJobs, notify, scheduleJob } from '../platform';
+import { audit, cancelJobs, eventAudience, notify, scheduleMeetingReminders } from '../platform';
 import { MEETING_HOSTS, parse, safeHttpUrl, text } from '../validation';
 import { formatDateTime, parseKzLocal } from '@/lib/time';
 
@@ -36,7 +36,7 @@ const eventInput = z.object({
   description: z.string().trim().max(4000).default(''),
   podId: z.string().uuid().optional(),
   exam: z.enum(['SAT', 'IELTS', 'AP', 'NUET']).optional(),
-  audience: z.enum(['pod', 'exam', 'all']),
+  audience: z.enum(['pod', 'exam', 'all', 'core']),
   startLocal: z.string(),
   durationMin: z.coerce.number().int().min(15, 'Минимум 15 минут').max(480, 'Максимум 8 часов'),
   meetingUrl: z.string().trim().max(500).optional(),
@@ -49,16 +49,20 @@ function assertCanCreate(a: Actor, d: z.infer<typeof eventInput>) {
   if (d.audience === 'pod') {
     if (!d.podId) throw invalid('Выберите Pod');
     assertCanManagePod(a, d.podId);
+  } else if (d.audience === 'core') {
+    assertCanManageCore(a);
   } else {
     assertCan(a, 'events.general.manage');
   }
 }
 
-async function scheduleReminder(q: Queryable, ev: { id: string; starts_at: Date }) {
-  const at = new Date(new Date(ev.starts_at).getTime() - 60 * 60_000);
-  if (at.getTime() > Date.now()) {
-    await scheduleJob(q, { kind: 'meeting_reminder', runAt: at, key: `meeting_reminder:${ev.id}`, refType: 'event', refId: ev.id });
-  }
+type ManagedEvent = { audience: string; pod_id: string | null };
+export const canManageEvent = (a: Actor, ev: ManagedEvent) =>
+  ev.pod_id ? canManagePod(a, ev.pod_id) : ev.audience === 'core' ? canManageCore(a) : can(a, 'events.general.manage');
+function assertCanManageEvent(a: Actor, ev: ManagedEvent) {
+  if (ev.pod_id) assertCanManagePod(a, ev.pod_id);
+  else if (ev.audience === 'core') assertCanManageCore(a);
+  else assertCan(a, 'events.general.manage');
 }
 
 async function podAudience(q: Queryable, podId: string) {
@@ -66,7 +70,7 @@ async function podAudience(q: Queryable, podId: string) {
   return rows.map((r) => r.user_id);
 }
 
-export async function createEvent(q: Queryable, a: Actor, input: z.input<typeof eventInput>, opts: { rescheduledFrom?: string } = {}) {
+export async function createEvent(q: Queryable, a: Actor, input: z.input<typeof eventInput>, opts: { rescheduledFrom?: string; seriesId?: string } = {}) {
   const d = parse(eventInput, input);
   assertCanCreate(a, d);
   const start = parseKzLocal(d.startLocal);
@@ -80,15 +84,16 @@ export async function createEvent(q: Queryable, a: Actor, input: z.input<typeof 
   if (d.audience === 'pod' && !pod) throw notFound('Pod не найден');
   const [ev] = await q.query(
     `insert into events (kind, title, description, audience, pod_id, exam, organizer_id, starts_at, ends_at,
-                         meeting_url, requires_registration, rescheduled_from, created_by,meeting_format,location)
-     values ($1,$2,$3,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10,$11,$12,$7,$13,$14) returning *`,
+                         meeting_url, requires_registration, rescheduled_from, created_by,meeting_format,location,series_id)
+     values ($1,$2,$3,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10,$11,$12,$7,$13,$14,$15) returning *`,
     [d.audience === 'pod' ? 'pod_meeting' : d.kind, d.title, d.description, d.audience,
      d.audience === 'pod' ? d.podId : null, d.audience === 'pod' ? pod.exam : d.audience === 'exam' ? d.exam : null,
-     a.id, start.toISOString(), end.toISOString(), url, d.requiresRegistration, opts.rescheduledFrom ?? null,d.meetingFormat??(url?'online':null),d.location??null],
+     a.id, start.toISOString(), end.toISOString(), url, d.requiresRegistration, opts.rescheduledFrom ?? null,d.meetingFormat??(url?'online':null),d.location??null,opts.seriesId??null],
   );
-  await scheduleReminder(q, ev);
-  if (ev.pod_id) {
-    await notify(q, await podAudience(q, ev.pod_id), {
+  await scheduleMeetingReminders(q, ev);
+  if (ev.pod_id || ev.audience === 'core') {
+    const people = ev.pod_id ? await podAudience(q, ev.pod_id) : (await eventAudience(q, ev.id)).filter((id) => id !== a.id);
+    await notify(q, people, {
       kind: opts.rescheduledFrom ? 'meeting_rescheduled' : 'meeting_new',
       title: opts.rescheduledFrom ? `Встреча перенесена: ${ev.title}` : `Новая встреча: ${ev.title}`,
       body: `${formatDateTime(ev.starts_at)} (Астана)`,
@@ -103,8 +108,7 @@ export async function createEvent(q: Queryable, a: Actor, input: z.input<typeof 
 export async function cancelEvent(q: Queryable, a: Actor, eventId: string, reason: string) {
   const [ev] = await q.query(`select * from events where id=$1`, [eventId]);
   if (!ev) throw notFound('Событие не найдено');
-  if (ev.pod_id) assertCanManagePod(a, ev.pod_id);
-  else assertCan(a, 'events.general.manage');
+  assertCanManageEvent(a, ev);
   if (ev.status === 'cancelled') return ev;
   if(ev.conducted_at) throw invalid('Проведённая встреча уже завершена');
   const [c] = await q.query(
@@ -113,6 +117,7 @@ export async function cancelEvent(q: Queryable, a: Actor, eventId: string, reaso
   );
   await cancelJobs(q, 'event', eventId); // reminders stop
   const audienceIds = ev.pod_id ? await podAudience(q, ev.pod_id)
+    : ev.audience === 'core' ? (await eventAudience(q, eventId)).filter((id) => id !== a.id)
     : (await q.query<{ user_id: string }>(`select user_id from event_registrations where event_id=$1 and status='going'`, [eventId])).map((r) => r.user_id);
   await notify(q, audienceIds, {
     kind: 'meeting_cancelled', title: `Отменено: ${ev.title}`, body: reason || '', link: `/app/calendar/${eventId}`,
@@ -134,7 +139,7 @@ export async function rescheduleEvent(q: Queryable, a: Actor, eventId: string, s
     audience: ev.audience, startLocal, durationMin, meetingUrl: ev.meeting_url ?? undefined,
     meetingFormat:ev.meeting_format??undefined,location:ev.location??undefined,
     requiresRegistration: ev.requires_registration,
-  }, { rescheduledFrom: eventId });
+  }, { rescheduledFrom: eventId, seriesId: ev.series_id ?? undefined });
 }
 
 export async function completeMeeting(q:Queryable,a:Actor,eventId:string) {
@@ -149,6 +154,7 @@ export async function completeMeeting(q:Queryable,a:Actor,eventId:string) {
 function canSeeEvent(a: Actor, ev: { audience: string; pod_id: string | null; exam: string | null; department_id?: string | null }) {
   if (ev.audience === 'all') return true;
   if (ev.audience === 'pod') return Boolean(ev.pod_id && canViewPod(a, ev.pod_id));
+  if (ev.audience === 'core') return canViewCore(a);
   if (ev.audience === 'department') return a.departments.some((d) => d.departmentId === ev.department_id) || can(a, 'departments.view_all');
   return Boolean(ev.exam && a.examTracks.includes(ev.exam as never)) || isOps(a) || can(a, 'events.general.manage');
 }
@@ -170,26 +176,34 @@ export async function getEvent(q: Queryable, a: Actor, eventId: string) {
   if (!ev || !canSeeEvent(a, ev)) throw notFound('Событие не найдено или недоступно');
   const resources = await q.query(`select * from resources where event_id=$1 order by created_at`, [eventId]);
   const recordings = await q.query(`select id, title from lessons where event_id=$1 and published_at is not null`, [eventId]);
-  const canManage = ev.pod_id ? canManagePod(a, ev.pod_id) : can(a, 'events.general.manage');
+  const canManage = canManageEvent(a, ev);
   return { event: ev, resources, recordings, canManage };
 }
 
-// Shared visibility predicate for the calendar and dashboard; the first five
+/** Where the "join" button leads: the call while it is ahead or running, otherwise the meeting page. */
+export async function meetingJoinTarget(q: Queryable, a: Actor, eventId: string): Promise<string> {
+  const { event } = await getEvent(q, a, eventId);
+  const open = event.status === 'scheduled' && new Date(event.ends_at) > new Date();
+  return open && event.meeting_url ? event.meeting_url : `/app/calendar/${event.id}`;
+}
+
+// Shared visibility predicate for the calendar and dashboard; the first eight
 // parameters are the same in both queries.
 const visibleCalendarEvents = `e.starts_at < $2::timestamptz and e.ends_at > $1::timestamptz
         and (e.audience = 'all'
           or (e.audience = 'pod' and e.pod_id = any($3::uuid[]))
           or (e.audience = 'exam' and (e.exam = any($4::text[]) or $5))
-          or (e.audience = 'department' and (e.department_id = any($6::uuid[]) or $7)))`;
+          or (e.audience = 'department' and (e.department_id = any($6::uuid[]) or $7))
+          or (e.audience = 'core' and $8))`;
 
 function calendarScope(a: Actor, from: Date, to: Date) {
-  // $6 / $7: my departments, and leadership that sees every department
+  // $6 / $7: my departments, and leadership that sees every department; $8: the core team
   return [from.toISOString(), to.toISOString(), [...new Set([...a.memberPodIds, ...a.mentorPodIds])], a.examTracks,
-    isOps(a) || can(a, 'events.general.manage'), a.departments.map((d) => d.departmentId), can(a, 'departments.view_all')];
+    isOps(a) || can(a, 'events.general.manage'), a.departments.map((d) => d.departmentId), can(a, 'departments.view_all'), canViewCore(a)];
 }
 
 function calendarMeta(e: { pod_exam?: string; pod_number?: number; audience: string; exam?: string }) {
-  return e.pod_exam ? `${e.pod_exam} Pod ${e.pod_number}` : e.audience === 'all' ? 'Для всех' : e.exam ?? undefined;
+  return e.pod_exam ? `${e.pod_exam} Pod ${e.pod_number}` : e.audience === 'all' ? 'Для всех' : e.audience === 'core' ? 'Core team' : e.exam ?? undefined;
 }
 
 /** Fetch only the earliest scheduled visible meeting, without its unused resources. */
@@ -215,9 +229,9 @@ export async function calendarItems(
     wants('pod_meeting', 'webinar', 'deadline', 'duel', 'general') ? q.query(
     `select e.*, p.exam as pod_exam, p.number as pod_number from events e left join pods p on p.id = e.pod_id
       where ${visibleCalendarEvents}
-        and ($8::uuid is null or e.pod_id = $8)
-        and ($9::text is null or coalesce(e.exam, p.exam) = $9)
-        and ($10::text[] is null or e.kind = any($10))
+        and ($9::uuid is null or e.pod_id = $9)
+        and ($10::text is null or coalesce(e.exam, p.exam) = $10)
+        and ($11::text[] is null or e.kind = any($11))
       order by e.starts_at`,
     [...calendarScope(a, range.from, range.to), range.podId ?? null, range.exam ?? null, kinds],
     ) : Promise.resolve([]),
@@ -297,8 +311,7 @@ export async function markAttendance(q: Queryable, a: Actor, eventId: string, ma
 export async function addEventResource(q: Queryable, a: Actor, eventId: string, title: string, url: string) {
   const [ev] = await q.query(`select * from events where id=$1`, [eventId]);
   if (!ev) throw notFound('Событие не найдено');
-  if (ev.pod_id) assertCanManagePod(a, ev.pod_id);
-  else assertCan(a, 'events.general.manage');
+  assertCanManageEvent(a, ev);
   const t = parse(text(1, 160, 'Название'), title);
   await q.query(`insert into resources (event_id, pod_id, title, url, created_by) values ($1,$2,$3,$4,$5)`,
     [eventId, ev.pod_id, t, safeHttpUrl(url), a.id]);
@@ -320,8 +333,7 @@ export async function podMeetings(q: Queryable, a: Actor, podId: string) {
 export async function setMeetingUrl(q: Queryable, a: Actor, eventId: string, url: string) {
   const [ev] = await q.query(`select * from events where id=$1`, [eventId]);
   if (!ev) throw notFound('Событие не найдено');
-  if (ev.pod_id) assertCanManagePod(a, ev.pod_id);
-  else assertCan(a, 'events.general.manage');
+  assertCanManageEvent(a, ev);
   const clean = url.trim() ? safeHttpUrl(url, { hosts: MEETING_HOSTS, field: 'Ссылка на встречу' }) : null;
   if(clean&&ev.meeting_format==='offline') throw invalid('У офлайн-встречи нет ссылки на видеозвонок');
   await q.query(`update events set meeting_url=$2 where id=$1`, [eventId, clean]);

@@ -1,5 +1,5 @@
 import 'server-only';
-import { can, canInspectPods, hasRole, isOps, isPlatformAdmin, type Actor } from './authz';
+import { can, canInspectPods, canManageCore, hasRole, isOps, isPlatformAdmin, type Actor } from './authz';
 import { canInvite, canViewPeople } from './domain/organization';
 
 export type NavIcon =
@@ -129,6 +129,7 @@ export function orgShow(a: Actor) {
     invitations: canInvite(a),
     announcements: can(a, 'content.announcements.publish'),
     events: can(a, 'events.general.manage'),
+    core: canManageCore(a),
   };
 }
 export const canOpenOrg = (a: Actor) => can(a, 'org.overview') || can(a, 'departments.view_all');

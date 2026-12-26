@@ -18,7 +18,7 @@ export default async function EventsAdmin() {
   const { actor, db } = await staffCtx((a) => can(a, 'events.general.manage'));
   const events = await db.query(
     `select e.*, (select count(*)::int from event_registrations r where r.event_id=e.id and r.status='going') as going
-       from events e where e.pod_id is null and e.starts_at > now() - interval '30 days' order by e.starts_at desc limit 40`);
+       from events e where e.pod_id is null and e.audience <> 'core' and e.starts_at > now() - interval '30 days' order by e.starts_at desc limit 40`);
   const regs = new Map(await Promise.all(events.filter((e) => e.requires_registration && e.going > 0).slice(0, 10)
     .map(async (e) => [e.id, await eventRegistrations(db, actor, e.id)] as const)));
   const start = toKzLocalInput(fromNow(2 * 86400_000)).slice(0, 11) + '18:00';

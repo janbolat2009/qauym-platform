@@ -25,6 +25,10 @@ Operations and Programs, Mass Media, Partnerships, HR, Events, Tech and Staff.
 
 Head одного департамента не видит и не меняет другой. Head назначают CEO и Platform Administrator.
 
+## Core team
+
+Еженедельную встречу видят и получают CEO, Chief of Staff и действующие Heads. Расписанием управляют CEO, Chief of Staff и Platform Administrator (`canManageCore`). Право на общие мероприятия доступа к ней не даёт. Проверки: `tests/core-team.test.ts`.
+
 ## 3. Учебные роли
 
 Mentor (свои Pod), Participant (свои Pod, программы, мероприятия, объявления).

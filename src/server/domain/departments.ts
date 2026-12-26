@@ -6,9 +6,9 @@ import {
   type Actor, type DeptRole,
 } from '../authz';
 import { conflict, forbidden, invalid, isUniqueViolation, notFound } from '../errors';
-import { audit, notify } from '../platform';
+import { audit, cancelJobs, eventAudience, notify, scheduleMeetingReminders } from '../platform';
 import { parse, safeHttpUrl, text } from '../validation';
-import { parseKzLocal } from '@/lib/time';
+import { formatDateTime, parseKzLocal } from '@/lib/time';
 
 /*
  * Department workspaces. Reads are authorised here (canViewDept) and use the owner connection,
@@ -521,6 +521,13 @@ export async function createDepartmentEvent(q: Queryable, a: Actor, slug: string
      values ('general', $1, $2, $3, $4, $5, $6, $7, $8, $9, nullif($10, ''), $11, $12, $5) returning id`,
     [e.title, e.description, e.audience, d.id, a.id, start, end, url, e.format, e.location, e.capacity ?? null, e.requiresRegistration]);
   await deptAudit(q, a, slug, 'event.create', { eventId: row.id, title: e.title, audience: e.audience });
+  await scheduleMeetingReminders(q, { id: row.id, starts_at: start });
+  if (!general) {
+    await notify(q, (await eventAudience(q, row.id)).filter((id) => id !== a.id), {
+      kind: 'meeting_new', title: `Новая встреча: ${e.title}`, body: `${formatDateTime(start)} (Астана)`,
+      link: `/app/calendar/${row.id}`, dedupeKey: `meeting_new:${row.id}`,
+    });
+  }
   return row.id;
 }
 
@@ -532,6 +539,9 @@ export async function cancelDepartmentEvent(q: Queryable, a: Actor, slug: string
     `update events set status = 'cancelled', cancelled_at = now(), cancel_reason = $3
       where id = $1 and department_id = $2 and status = 'scheduled' returning title`, [id, d.id, why]);
   await deptAudit(q, a, slug, 'event.cancel', { eventId: id, title: row.title, reason: why });
-  const going = await q.query<{ user_id: string }>(`select user_id from event_registrations where event_id = $1 and status = 'going'`, [id]);
-  await notify(q, going.map((g) => g.user_id), { kind: 'event_cancelled', title: `Отменено: ${row.title}`, body: why, link: `/app/calendar/${id}` });
+  await cancelJobs(q, 'event', id); // reminders stop
+  await notify(q, (await eventAudience(q, id)).filter((userId) => userId !== a.id), {
+    kind: 'meeting_cancelled', title: `Отменено: ${row.title}`, body: why, link: `/app/calendar/${id}`,
+    dedupeKey: `meeting_cancelled:${id}`,
+  });
 }

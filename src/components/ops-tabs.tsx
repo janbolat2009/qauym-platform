@@ -23,6 +23,7 @@ const ORG = [
   ['invitations', 'Приглашения', '/app/org/invitations'],
   ['announcements', 'Публикации', '/app/org/announcements'],
   ['events', 'Общие мероприятия', '/app/org/events'],
+  ['core', 'Core team', '/app/org/core'],
 ] as const;
 
 export function OrgTabs({ show }: { show: Record<string, boolean> }) {

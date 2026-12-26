@@ -1,5 +1,5 @@
 import 'server-only';
-import { getDb } from '../../db/client';
+import { getDb, type Database } from '../../db/client';
 import { processDueJobs } from '../../platform';
 import { registerTelegramWebhook } from './api';
 import { telegramEnabled } from './config';
@@ -16,6 +16,15 @@ export async function ensureTelegramWebhook() {
   return registration;
 }
 
+/** Webhook, message queue and cleanup. Used by the minute run and by the timer of a long-running server. */
+export async function runTelegram(db: Database, deadline: number): Promise<number> {
+  if (!(await ensureTelegramWebhook())) return 0;
+  const sent = await processTelegramDeliveries(db, { deadline });
+  await db.query("delete from telegram_updates where received_at<now()-interval '7 days'");
+  await db.query("delete from telegram_link_tokens where expires_at<now()-interval '1 day'");
+  return sent;
+}
+
 const state = globalThis as typeof globalThis & { qauymTelegramTimer?: ReturnType<typeof setInterval> };
 export function startTelegramRuntime() {
   if (!telegramEnabled() || state.qauymTelegramTimer) return;
@@ -24,12 +33,9 @@ export function startTelegramRuntime() {
     if (running) return;
     running = true;
     try {
-      if (!(await ensureTelegramWebhook())) return;
       const db = await getDb();
       await processDueJobs(db, 30);
-      await processTelegramDeliveries(db);
-      await db.query("delete from telegram_updates where received_at<now()-interval '7 days'");
-      await db.query("delete from telegram_link_tokens where expires_at<now()-interval '1 day'");
+      await runTelegram(db, Date.now() + 25_000);
     } catch {
       console.error('[telegram] background processing failed');
     } finally { running = false; }

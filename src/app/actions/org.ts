@@ -1,10 +1,31 @@
 'use server';
 
-import { act, bool, opt, str, type ActionResult } from '@/server/action';
+import { act, bool, num, opt, str, type ActionResult } from '@/server/action';
+import { rescheduleEvent } from '@/server/domain/events';
+import { saveCoreSeries, stopCoreSeries } from '@/server/domain/meeting-series';
 import { createCrossTask, createInvitation, grantOrgRole, publishAnnouncement, revokeInvitation, revokeOrgRole } from '@/server/domain/organization';
 import type { OrgRole } from '@/server/authz';
 
 type Prev = ActionResult;
+
+const CORE_PATHS = ['/app/org/core', '/app/calendar'];
+
+export async function saveCoreSeriesAction(_p: Prev, fd: FormData) {
+  return act(({ q, actor }) => saveCoreSeries(q, actor, {
+    title: str(fd, 'title'), description: str(fd, 'description'), weekday: num(fd, 'weekday'), time: str(fd, 'time'),
+    durationMin: num(fd, 'durationMin'), meetingFormat: (str(fd, 'meetingFormat') || 'online') as 'online',
+    location: str(fd, 'location'), meetingUrl: str(fd, 'meetingUrl'),
+  }), { success: 'Расписание сохранено', revalidate: CORE_PATHS });
+}
+
+export async function stopCoreSeriesAction(_p: Prev, _fd: FormData) {
+  return act(({ q, actor }) => stopCoreSeries(q, actor), { success: 'Расписание остановлено', revalidate: CORE_PATHS });
+}
+
+export async function moveCoreMeetingAction(id: string, _p: Prev, fd: FormData) {
+  return act(({ q, actor }) => rescheduleEvent(q, actor, id, str(fd, 'startLocal'), num(fd, 'durationMin')),
+    { success: 'Встреча перенесена', revalidate: CORE_PATHS });
+}
 
 export async function crossTaskAction(_p: Prev, fd: FormData) {
   return act(({ q, actor }) => createCrossTask(q, actor, {

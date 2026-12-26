@@ -265,7 +265,7 @@ function UserMenu({ user, footer, language, compact = false }: { user: ShellUser
 const SEGMENTS: Record<string, string> = {
   app: 'Обзор', org: 'Организация', departments: 'Департаменты', tasks: 'Задачи', projects: 'Проекты', team: 'Команда',
   events: 'Мероприятия', announcements: 'Объявления', resources: 'Ресурсы', history: 'История', people: 'Люди',
-  invitations: 'Приглашения', programs: 'Программы', calendar: 'Мероприятия', settings: 'Настройки', notifications: 'Уведомления',
+  invitations: 'Приглашения', core: 'Core team', programs: 'Программы', calendar: 'Мероприятия', settings: 'Настройки', notifications: 'Уведомления',
   search: 'Поиск', admin: 'Администрирование', ops: 'Study Pods', pods: 'Pod', mentor: 'Менторство', lessons: 'Уроки',
   practice: 'Практика', assignments: 'Задания', progress: 'Прогресс', community: 'Сообщество', qa: 'Вопросы и ответы',
   help: 'Помощь', support: 'Обращения', prepare: 'Учёба', reports: 'Отчёты', feedback: 'Отзывы', banks: 'Банки вопросов',

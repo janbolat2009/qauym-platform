@@ -25,10 +25,11 @@ export default async function EventPage({ params }: PageProps<'/app/calendar/[id
   return (
     <>
       <PageHeader
-        eyebrow={KIND_LABELS[e.kind as EventKind]}
+        eyebrow={e.audience === 'core' ? 'Core team' : KIND_LABELS[e.kind as EventKind]}
         title={e.title}
         back={{ href: '/app/calendar', label: 'Календарь' }}
-        actions={canManage && e.pod_id ? <Link href={`/app/mentor/${e.pod_id}/meetings/${e.id}`} className="btn btn-secondary">Посещаемость и управление</Link> : null}
+        actions={canManage && e.pod_id ? <Link href={`/app/mentor/${e.pod_id}/meetings/${e.id}`} className="btn btn-secondary">Посещаемость и управление</Link>
+          : canManage && e.audience === 'core' ? <Link href="/app/org/core" className="btn btn-secondary">Расписание core team</Link> : null}
       />
       {cancelled ? (
         <div className="mb-5 rounded-2xl bg-danger-soft px-4 py-3 text-sm text-ink" role="status">

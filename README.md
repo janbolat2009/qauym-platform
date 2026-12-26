@@ -38,6 +38,16 @@ npm run dev
 
 Production использует Supabase. Локальный сценарий работает на PGlite с вымышленными профилями и без внешних сервисов. `npm run build` компилируется без доступа к Google Fonts: Onest и Montserrat поставляются вместе с npm-зависимостями.
 
+### Напоминания каждую минуту
+
+Расписание Vercel в этом проекте срабатывает раз в сутки и остаётся запасным. Основное расписание работает в Supabase:
+
+1. Разверните сайт: миграция `0017_reliable_reminders.sql` применится сама.
+2. Проверьте, что в Vercel задан `CRON_SECRET` длиной не меньше 16 символов. Vercel не показывает сохранённое значение. Если оно не записано, задайте новое случайное и разверните сайт ещё раз.
+3. В Supabase → SQL Editor сохраните то же значение в Vault: `select vault.create_secret('<CRON_SECRET>', 'qauym_cron_secret');`. Сам запрос не сохраняйте.
+4. Там же выполните [db/cron.sql](db/cron.sql).
+5. Через пару минут откройте **Администрирование → Система**. В строке «Запуск каждую минуту» должно быть время последнего запуска.
+
 ### Google и Discord через Supabase Auth
 
 1. В **Supabase → Authentication → URL Configuration** задайте **Site URL** `https://qauym-platform.vercel.app` и внесите `https://qauym-platform.vercel.app/auth/callback` в **Redirect URLs**. Для локальной OAuth-проверки добавьте `http://localhost:3000/auth/callback` и используйте `APP_URL=http://localhost:3000`. Включите **Allow manual linking** в настройках Auth. Код использует тот же callback для входа и привязки.
@@ -67,11 +77,12 @@ tests/                Vitest
 ## Telegram integration (production MVP)
 
 - The web application hosts the Telegram HTTPS webhook at `/api/integrations/telegram/webhook`; no separate repository or bot service is required for this MVP.
-- Enable `TELEGRAM_INTEGRATION_ENABLED=true` only on the real Railway production service. Use the existing server-side `TELEGRAM_BOT_API` token, the private `DATABASE_URL`, the public HTTPS `APP_URL`, and a strong `SESSION_SECRET`.
+- Enable `TELEGRAM_INTEGRATION_ENABLED=true` only on the real production service (Vercel). Use the existing server-side `TELEGRAM_BOT_API` token, the private `DATABASE_URL`, the public HTTPS `APP_URL`, and a strong `SESSION_SECRET`.
 - The integration is disabled when `DEMO_MODE=true`, outside production Node, or without the required configuration. Demo profiles cannot create or confirm connections or receive notifications.
 - `npm run db:prepare` applies migration 0012 before deployment. The server registers the webhook after starting; it refuses to overwrite a different webhook already registered on the same bot token.
 - Real users connect via Settings → Telegram, start the bot with a one-time link, and confirm the identified Telegram account on the website.
 - Commands: /start, /next, /meetings, /lessons, /settings, /help. Mentors and Operations can follow the management commands to their existing meeting tools.
 - Google API credentials are not required. Mentors add valid meeting links manually on the site. Automatic Google Meet creation and recording import remain unimplemented.
-- A production-only 30-second server task processes due reminders and the durable Telegram delivery queue. It sends website links that require access checks, never public recording files or fabricated meeting URLs.
+- Reminders go out a day, an hour and 10 minutes before a meeting, for Pods and departments. The "Подключиться" button opens `/app/calendar/<id>/join`, which checks access and then redirects to the call.
+- `/api/cron/jobs` processes due reminders and then the durable Telegram delivery queue. On Vercel it must be called every minute, see [Напоминания каждую минуту](#напоминания-каждую-минуту). On a long-running server a 30-second timer does the same. It sends website links that require access checks, never public recording files or fabricated meeting URLs.
 

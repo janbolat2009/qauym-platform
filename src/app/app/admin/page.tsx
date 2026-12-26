@@ -8,9 +8,13 @@ import { LinkTabs } from '@/components/client';
 import { Badge, Card, PageHeader } from '@/components/ui';
 import { Notice } from '@/components/staff-ui';
 import { formatDateTime } from '@/lib/time';
+import { cronStatus } from '@/server/maintenance';
+import { telegramEnabled } from '@/server/integrations/telegram/config';
 
 export const metadata: Metadata = { title: 'Администрирование' };
 export const dynamic = 'force-dynamic';
+
+const STEP_LABELS: Record<string, string> = { jobs: 'напоминания', telegram: 'Telegram', duels: 'дуэли', daily: 'практика дня' };
 
 function Row({ ok, label, detail }: { ok: boolean; label: string; detail: string }) {
   return (
@@ -71,6 +75,11 @@ export default async function AdminPage({ searchParams }: PageProps<'/app/admin'
         const failed = await db.query(`select kind, last_error, attempts, run_at from scheduled_jobs where status='failed' order by run_at desc limit 10`);
         const [{ last }] = await db.query(`select max(completed_at) as last from scheduled_jobs where status='done'`);
         const methods = await authSettings();
+        const cron = await cronStatus(db);
+        const cronOk = cron.fresh && !cron.failedSteps.length;
+        const cronDetail = env.cronSecret.length < 16 ? 'CRON_SECRET не задан, запуск по расписанию отключён.'
+          : !cron.lastRunAt ? 'Запусков ещё не было. Включите расписание по инструкции db/cron.sql.'
+          : `Последний запуск: ${formatDateTime(cron.lastRunAt)}.${cron.fresh ? '' : ' Больше 5 минут назад: напоминания могут опаздывать.'}${cron.failedSteps.length ? ` Ошибка: ${cron.failedSteps.map((s) => STEP_LABELS[s] ?? s).join(', ')}.` : ''}`;
         return (
           <div className="grid gap-5 lg:grid-cols-2">
             <Card as="section" aria-labelledby="integr">
@@ -84,7 +93,8 @@ export default async function AdminPage({ searchParams }: PageProps<'/app/admin'
                 <Row ok={membershipCheckConfigured()} label="Проверка участия в Discord-сервере" detail={!env.discord.guildId ? 'DISCORD_GUILD_ID не задан — участие не проверяется.' : env.discord.botToken ? `Через бота. Обязательна для входа: ${env.discord.requireMembership ? 'да' : 'нет'}.` : `Через токен пользователя (guilds.members.read). Обязательна для входа: ${env.discord.requireMembership ? 'да' : 'нет'}.`} />
                 <Row ok={Boolean(env.search.braveKey)} label="Внешний поиск" detail={env.search.braveKey ? 'BRAVE_SEARCH_API_KEY задан.' : 'Не подключён — веб-поиск показывает честное состояние недоступности.'} />
                 <Row ok={Boolean(env.databaseUrl)} label="База данных Postgres" detail={env.databaseUrl ? 'Подключена Supabase Postgres (DATABASE_URL).' : 'Встроенная PGlite — только для локальной разработки.'} />
-                <Row ok={env.cronSecret.length >= 16} label="Cron" detail={env.cronSecret.length >= 16 ? 'CRON_SECRET задан, /api/cron/jobs защищён.' : 'CRON_SECRET не задан — плановый запуск отключён, работают только запуски после запросов.'} />
+                <Row ok={cronOk} label="Запуск каждую минуту" detail={cronDetail} />
+                <Row ok={telegramEnabled()} label="Telegram-бот" detail={telegramEnabled() ? 'Включён, сообщения отправляются при каждом запуске.' : 'Выключен: уведомления приходят только на сайте.'} />
                 <Row ok={Boolean(env.inviteUrl)} label="Приглашение в Discord" detail={env.inviteUrl ? 'Ссылка задана.' : 'Ссылка не задана — на странице «Вступить» будет подсказка обратиться к организаторам.'} />
               </ul>
             </Card>
@@ -95,7 +105,7 @@ export default async function AdminPage({ searchParams }: PageProps<'/app/admin'
               {failed.length ? (
                 <ul className="mt-4 grid gap-2 text-sm">{failed.map((f, i) => <li key={i} className="rounded-xl bg-danger-soft/50 px-3 py-2"><span className="font-medium">{f.kind}</span> · попыток {f.attempts}<span className="block text-xs text-subtle">{String(f.last_error ?? '').slice(0, 200)}</span></li>)}</ul>
               ) : null}
-              <div className="mt-4"><Notice>На бесплатном плане Vercel cron запускается раз в сутки. Основная обработка идёт сразу после запросов пользователей; при отсутствии трафика напоминание может прийти с задержкой.</Notice></div>
+              <div className="mt-4"><Notice>Напоминания и сообщения Telegram отправляются каждую минуту по расписанию Supabase. Если оно остановится, отправка пойдёт только при посещениях сайта, и напоминания могут опоздать.</Notice></div>
             </Card>
           </div>
         );

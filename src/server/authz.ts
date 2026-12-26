@@ -173,6 +173,16 @@ export function assertDept(ok: boolean) {
   if (!ok) throw forbidden('Нет прав для этого департамента');
 }
 
+// ───────────── Core team ─────────────
+/** Founders (CEO, Chief of Staff) and every current Head: they receive the weekly meeting. */
+export const isCoreTeam = (a: Actor) =>
+  hasRole(a, 'ceo') || hasRole(a, 'chief_of_staff') || a.departments.some((d) => d.role === 'head');
+export const canManageCore = (a: Actor) => hasRole(a, 'ceo') || hasRole(a, 'chief_of_staff') || isPlatformAdmin(a);
+export const canViewCore = (a: Actor) => isCoreTeam(a) || canManageCore(a);
+export function assertCanManageCore(a: Actor) {
+  if (!canManageCore(a)) throw forbidden('Расписанием core team управляют CEO, Chief of Staff и администратор платформы');
+}
+
 // ───────────── Study Pods ─────────────
 export const isOps = (a: Actor) => can(a, 'ops.pods.manage');
 export const canInspectPods = (a: Actor) => can(a, 'ops.pods.view');

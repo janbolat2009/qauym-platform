@@ -1,6 +1,7 @@
 import type { Database, Queryable } from './db/client';
 import { AppError } from './errors';
 import { enqueueTelegramNotification } from './integrations/telegram/queue';
+import { formatDateTime, kzDayKey } from '@/lib/time';
 
 // ───────────── Audit log ─────────────
 export async function audit(
@@ -80,15 +81,45 @@ export async function cancelJobs(q: Queryable, refType: string, refId: string) {
   );
 }
 
+// ───────────── Meeting reminders ─────────────
+/** Minutes before the start: a day, an hour, ten minutes. */
+export const REMINDER_OFFSETS = [1440, 60, 10] as const;
+
+/** Queues every reminder that still lies ahead. Call in the transaction that creates the meeting. */
+export async function scheduleMeetingReminders(q: Queryable, ev: { id: string; starts_at: Date | string }) {
+  const start = new Date(ev.starts_at).getTime();
+  for (const minutesBefore of REMINDER_OFFSETS) {
+    const runAt = new Date(start - minutesBefore * 60_000);
+    if (runAt.getTime() <= Date.now()) continue;
+    await scheduleJob(q, {
+      kind: 'meeting_reminder', runAt, key: `meeting_reminder:${ev.id}:${minutesBefore}`,
+      refType: 'event', refId: ev.id, payload: { minutesBefore },
+    });
+  }
+}
+
 type JobRow = { id: string; kind: string; ref_id: string | null; payload: Record<string, unknown>; attempts: number; max_attempts: number };
 
-async function eventAudience(q: Queryable, eventId: string): Promise<string[]> {
+/** Current Pod members and mentor, the department team, the core team and registered people, except those who declined. */
+export async function eventAudience(q: Queryable, eventId: string): Promise<string[]> {
   const rows = await q.query<{ user_id: string }>(
-    `select pm.user_id from events e join pod_memberships pm on pm.pod_id = e.pod_id and pm.left_at is null
+    `select people.user_id from (
+     select pm.user_id from events e join pod_memberships pm on pm.pod_id = e.pod_id and pm.left_at is null
        where e.id = $1 and e.audience = 'pod'
      union select ma.mentor_id from events e join mentor_assignments ma on ma.pod_id = e.pod_id and ma.ended_at is null
        where e.id = $1 and e.audience = 'pod'
-     union select r.user_id from event_registrations r where r.event_id = $1 and r.status = 'going'`,
+     union select dm.user_id from events e join department_memberships dm on dm.department_id = e.department_id and dm.ended_at is null
+       where e.id = $1 and e.audience = 'department'
+     union select dm.user_id from events e join department_memberships dm on dm.role = 'head' and dm.ended_at is null
+       join departments d on d.id = dm.department_id and d.archived_at is null
+       where e.id = $1 and e.audience = 'core'
+     union select o.user_id from events e join organization_role_assignments o
+       on o.role in ('ceo', 'chief_of_staff') and o.revoked_at is null
+       where e.id = $1 and e.audience = 'core'
+     union select r.user_id from event_registrations r where r.event_id = $1 and r.status = 'going'
+     ) people
+     where not exists (select 1 from event_registrations n
+       where n.event_id = $1 and n.user_id = people.user_id and n.status = 'not_going')`,
     [eventId],
   );
   return rows.map((r) => r.user_id);
@@ -104,14 +135,24 @@ const HANDLERS: Record<string, (q: Queryable, job: JobRow) => Promise<'done' | '
   async meeting_reminder(q, job) {
     const [e] = await q.query(`select id, title, status, starts_at from events where id = $1`, [job.ref_id]);
     if (!e || e.status !== 'scheduled' || new Date(e.starts_at) < new Date()) return 'cancelled';
+    // Jobs created before 0017 carry no offset: they are the former one-hour reminder.
+    const offset = typeof job.payload?.minutesBefore === 'number' ? job.payload.minutesBefore : null;
+    const left = (new Date(e.starts_at).getTime() - Date.now()) / 60_000;
+    // After a delayed run the next, more precise reminder is already due: skip the outdated one.
+    const next = offset === null ? undefined : REMINDER_OFFSETS.find((m) => m < offset);
+    if (next !== undefined && left <= next) return 'cancelled';
+    const minutes = Math.max(1, Math.min(offset ?? 60, Math.ceil(left)));
+    const when = offset === 1440
+      ? `${kzDayKey(e.starts_at) === kzDayKey() ? 'Сегодня' : 'Завтра'} встреча`
+      : `Встреча через ${minutes === 60 ? 'час' : `${minutes} мин`}`;
     const users = await q.query<{ id: string }>(
       `select id from profiles where id = any($1::uuid[]) and notify_reminders`, [await eventAudience(q, e.id)]);
     await notify(q, users.map((u) => u.id), {
       kind: 'meeting_reminder',
-      title: `Скоро встреча: ${e.title}`,
-      body: 'Начало примерно через час. Ссылка — на странице встречи.',
+      title: `${when}: ${e.title}`,
+      body: `${formatDateTime(e.starts_at)} (Астана)`,
       link: `/app/calendar/${e.id}`,
-      dedupeKey: `meeting_reminder:${e.id}:${new Date(e.starts_at).toISOString()}`,
+      dedupeKey: `meeting_reminder:${e.id}:${new Date(e.starts_at).toISOString()}${offset === null ? '' : `:${offset}`}`,
     });
     return 'done';
   },
