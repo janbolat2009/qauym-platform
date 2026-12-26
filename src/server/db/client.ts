@@ -77,11 +77,13 @@ async function createPglite(dataDir?: string): Promise<Database> {
   return db;
 }
 
-function createPostgres(url: string): Database {
+function createPostgres(url: string, serverless = false): Database {
   const sql = postgres(url, {
     prepare: false, // compatible with transaction poolers (Supabase Supavisor :6543)
     max: Number(process.env.DB_POOL_MAX || 3),
     idle_timeout: 20,
+    // Supavisor in transaction mode hangs when a query is sent before the previous one is answered.
+    ...(serverless ? { max_pipeline: 1 } : {}),
     connect_timeout: 10,
     connection: { search_path: 'qauym,public', application_name: 'qauym-platform' },
     types: {
@@ -132,8 +134,8 @@ export const serverlessDatabaseUrl = (url: string) =>
 
 const g = globalThis as unknown as { __qauymDb?: Promise<Database> };
 
-export async function createDatabase(opts: { url?: string; pgliteDir?: string } = {}): Promise<Database> {
-  if (opts.url) return createPostgres(opts.url);
+export async function createDatabase(opts: { url?: string; pgliteDir?: string; serverless?: boolean } = {}): Promise<Database> {
+  if (opts.url) return createPostgres(opts.serverless ? serverlessDatabaseUrl(opts.url) : opts.url, opts.serverless);
   return createPglite(opts.pgliteDir);
 }
 
@@ -141,7 +143,7 @@ export async function createDatabase(opts: { url?: string; pgliteDir?: string } 
 export function getDb(): Promise<Database> {
   if (!g.__qauymDb) {
     g.__qauymDb = (async () => {
-      if (env.databaseUrl) return createPostgres(process.env.VERCEL ? serverlessDatabaseUrl(env.databaseUrl) : env.databaseUrl);
+      if (env.databaseUrl) return createDatabase({ url: env.databaseUrl, serverless: Boolean(process.env.VERCEL) });
       // Hosted deployments always use the real database. PGlite is for local development only.
       if (process.env.VERCEL || process.env.NODE_ENV === 'production') {
         throw new Error('DATABASE_URL is required in production');
